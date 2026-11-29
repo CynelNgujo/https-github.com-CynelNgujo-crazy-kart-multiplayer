@@ -1,4 +1,4 @@
-code = r"""const socket = io();
+const socket = io();
 
 const STORAGE_KEY = 'dawn_cynel_crazy_kart_profile_v4';
 const BASE_KART_SPEED = 56;
@@ -123,481 +123,6 @@ let seaWhalesList = [];
 let billboardMeshes = [];
 let waterMeshRef = null;
 let cameraMode = 0;
-
-// ============================================================================
-// MOBILE & TABLET RESPONSIVENESS + AUTOMATIC LANDSCAPE ORIENTATION
-// ============================================================================
-const RESPONSIVE_UI_STYLE_ID = 'dawn-cynel-responsive-landscape-style';
-let autoLandscapeRequested = false;
-let isMobileOrTabletDevice = false;
-
-const touchControlsState = {
-  steerLeft: false,
-  steerRight: false,
-  throttle: false,
-  brake: false,
-  drift: false
-};
-
-function detectMobileOrTablet() {
-  const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-  const maxTouchPoints = navigator.maxTouchPoints || 0;
-  const ua = navigator.userAgent || '';
-  const mobileRegex = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Tablet|Mobile/i;
-  const isIPadOS = navigator.platform === 'MacIntel' && maxTouchPoints > 1;
-  return Boolean(coarsePointer || maxTouchPoints > 0 || mobileRegex.test(ua) || isIPadOS);
-}
-
-function isPortraitViewport() {
-  if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
-    const angle = Math.abs(window.screen.orientation.angle);
-    if (angle === 90 || angle === 270) return false;
-    if (angle === 0 || angle === 180) return window.innerHeight >= window.innerWidth;
-  }
-  return window.innerHeight > window.innerWidth * 1.05;
-}
-
-async function requestAutomaticLandscape() {
-  if (!isMobileOrTabletDevice) return;
-  try {
-    const docEl = document.documentElement;
-    if (!document.fullscreenElement && docEl && docEl.requestFullscreen) {
-      await docEl.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
-    }
-  } catch (_) {}
-
-  try {
-    if (window.screen && window.screen.orientation && typeof window.screen.orientation.lock === 'function') {
-      await window.screen.orientation.lock('landscape').catch(() => {});
-    }
-  } catch (_) {}
-}
-
-function ensureResponsiveStylesAndLandscapePrompt() {
-  isMobileOrTabletDevice = detectMobileOrTablet();
-
-  if (!document.getElementById(RESPONSIVE_UI_STYLE_ID)) {
-    const styleEl = document.createElement('style');
-    styleEl.id = RESPONSIVE_UI_STYLE_ID;
-    styleEl.textContent = `
-      * {
-        box-sizing: border-box;
-        -webkit-tap-highlight-color: transparent;
-      }
-
-      html, body {
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        touch-action: manipulation;
-      }
-
-      #homepage-screen,
-      #race-screen,
-      #game-canvas-container {
-        width: 100vw;
-        height: 100dvh;
-        max-width: 100%;
-        max-height: 100dvh;
-        overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
-      }
-
-      #race-screen {
-        overflow: hidden;
-      }
-
-      @media (max-width: 1024px) {
-        #dawn-cynel-info-card {
-          max-width: min(92vw, 520px) !important;
-          margin: 10px auto !important;
-          padding: 10px 14px !important;
-        }
-
-        #custom-part-shop-list {
-          grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)) !important;
-        }
-
-        #left-rear-mirror {
-          width: clamp(104px, 18vw, 152px) !important;
-          height: clamp(60px, 10.5vw, 88px) !important;
-          top: 56px !important;
-          left: 10px !important;
-        }
-
-        #skill-impact-cam {
-          width: clamp(140px, 24vw, 214px) !important;
-          height: clamp(82px, 14vw, 124px) !important;
-          bottom: clamp(92px, 18vh, 130px) !important;
-          right: 12px !important;
-        }
-
-        #hamburger-menu-wrapper {
-          top: 10px !important;
-          right: 10px !important;
-        }
-
-        #hamburger-menu-drawer {
-          width: min(248px, 78vw) !important;
-          max-height: 75dvh !important;
-          overflow-y: auto !important;
-        }
-      }
-
-      @media (max-width: 920px) and (orientation: landscape) {
-        #left-rear-mirror {
-          top: 46px !important;
-          left: 10px !important;
-          width: 112px !important;
-          height: 64px !important;
-        }
-
-        #skill-impact-cam {
-          bottom: 14px !important;
-          left: 50% !important;
-          right: auto !important;
-          transform: translateX(-50%) !important;
-          width: 150px !important;
-          height: 84px !important;
-        }
-      }
-
-      #mobile-landscape-banner {
-        display: none;
-        position: fixed;
-        inset: 0;
-        z-index: 9999;
-        background: rgba(2, 6, 23, 0.94);
-        backdrop-filter: blur(6px);
-        color: #f8fafc;
-        align-items: center;
-        justify-content: center;
-        padding: 18px;
-        text-align: center;
-      }
-
-      #mobile-landscape-banner.show-prompt {
-        display: flex;
-      }
-
-      .mobile-landscape-card {
-        max-width: 390px;
-        width: 100%;
-        background: rgba(15, 23, 42, 0.98);
-        border: 2px solid #38bdf8;
-        border-radius: 16px;
-        padding: 20px 18px;
-        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
-      }
-
-      .mobile-landscape-btn {
-        margin-top: 12px;
-        width: 100%;
-        padding: 11px 14px;
-        border-radius: 10px;
-        border: none;
-        background: linear-gradient(135deg, #0284c7, #38bdf8);
-        color: #020617;
-        font-weight: 900;
-        font-size: 13.5px;
-        cursor: pointer;
-      }
-
-      .mobile-landscape-dismiss {
-        margin-top: 8px;
-        width: 100%;
-        padding: 8px 12px;
-        border-radius: 8px;
-        border: 1px solid #475569;
-        background: transparent;
-        color: #cbd5e1;
-        font-weight: 700;
-        font-size: 12px;
-        cursor: pointer;
-      }
-
-      #mobile-touch-controls {
-        display: none;
-        position: fixed;
-        inset: 0;
-        z-index: 42;
-        pointer-events: none;
-        user-select: none;
-        -webkit-user-select: none;
-      }
-
-      #mobile-touch-controls.active-touch-ui {
-        display: block;
-      }
-
-      .touch-cluster-left {
-        position: fixed;
-        left: max(12px, env(safe-area-inset-left));
-        bottom: max(14px, env(safe-area-inset-bottom));
-        display: flex;
-        gap: 10px;
-        pointer-events: auto;
-      }
-
-      .touch-cluster-right {
-        position: fixed;
-        right: max(12px, env(safe-area-inset-right));
-        bottom: max(14px, env(safe-area-inset-bottom));
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-        gap: 8px;
-        pointer-events: auto;
-      }
-
-      .touch-action-row {
-        display: flex;
-        gap: 8px;
-        align-items: center;
-      }
-
-      .touch-pad-btn {
-        min-width: 56px;
-        height: 54px;
-        padding: 0 12px;
-        border-radius: 14px;
-        border: 2px solid rgba(56, 189, 248, 0.72);
-        background: rgba(15, 23, 42, 0.76);
-        color: #f8fafc;
-        font-weight: 900;
-        font-size: 14px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
-        touch-action: none;
-      }
-
-      .touch-pad-btn.pressed,
-      .touch-pad-btn:active {
-        background: rgba(2, 132, 199, 0.92);
-        border-color: #facc15;
-        transform: scale(0.95);
-      }
-
-      .touch-gas-btn {
-        border-color: rgba(74, 222, 128, 0.8);
-        background: rgba(20, 83, 45, 0.82);
-      }
-
-      .touch-brake-btn {
-        border-color: rgba(248, 113, 113, 0.8);
-        background: rgba(127, 29, 29, 0.8);
-      }
-
-      .touch-skill-btn {
-        border-color: rgba(250, 204, 21, 0.9);
-        background: rgba(146, 64, 14, 0.86);
-        color: #fef08a;
-      }
-
-      .touch-turbo-btn {
-        border-color: rgba(56, 189, 248, 0.9);
-        background: rgba(12, 74, 110, 0.88);
-        color: #e0f2fe;
-      }
-    `;
-    document.head.appendChild(styleEl);
-  }
-
-  if (!document.getElementById('mobile-landscape-banner')) {
-    const banner = document.createElement('div');
-    banner.id = 'mobile-landscape-banner';
-    banner.innerHTML = `
-      <div class="mobile-landscape-card">
-        <div style="font-size: 28px; margin-bottom: 6px;">📱↻ 🖥️</div>
-        <div style="font-weight: 900; font-size: 16px; color: #38bdf8; margin-bottom: 6px;">
-          Landscape Mode Recommended
-        </div>
-        <div style="font-size: 12.5px; color: #e2e8f0; line-height: 1.45;">
-          Rotate your phone or tablet horizontally for a wider track view and easier kart controls.
-        </div>
-        <button id="btn-force-landscape" class="mobile-landscape-btn" type="button">
-          🔄 Switch to Landscape
-        </button>
-        <button id="btn-dismiss-landscape" class="mobile-landscape-dismiss" type="button">
-          Continue Anyway
-        </button>
-      </div>
-    `;
-    document.body.appendChild(banner);
-
-    document.getElementById('btn-force-landscape')?.addEventListener('click', async () => {
-      autoLandscapeRequested = true;
-      await requestAutomaticLandscape();
-      syncOrientationPrompt();
-    });
-
-    document.getElementById('btn-dismiss-landscape')?.addEventListener('click', () => {
-      banner.classList.remove('show-prompt');
-    });
-  }
-
-  if (!document.getElementById('mobile-touch-controls')) {
-    const touchHud = document.createElement('div');
-    touchHud.id = 'mobile-touch-controls';
-    touchHud.innerHTML = `
-      <div class="touch-cluster-left">
-        <button id="touch-steer-left" class="touch-pad-btn" type="button" aria-label="Steer Left">◀</button>
-        <button id="touch-steer-right" class="touch-pad-btn" type="button" aria-label="Steer Right">▶</button>
-        <button id="touch-drift" class="touch-pad-btn" type="button" aria-label="Drift">DRIFT</button>
-      </div>
-      <div class="touch-cluster-right">
-        <div class="touch-action-row">
-          <button id="touch-turbo" class="touch-pad-btn touch-turbo-btn" type="button" aria-label="Turbo">⚡ TURBO</button>
-          <button id="touch-skill" class="touch-pad-btn touch-skill-btn" type="button" aria-label="Use Skill">🎯 SKILL</button>
-        </div>
-        <div class="touch-action-row">
-          <button id="touch-brake" class="touch-pad-btn touch-brake-btn" type="button" aria-label="Brake or Reverse">REV</button>
-          <button id="touch-gas" class="touch-pad-btn touch-gas-btn" type="button" aria-label="Accelerate">GAS ▲</button>
-        </div>
-      </div>
-    `;
-    document.body.appendChild(touchHud);
-    bindMobileTouchButtons();
-  }
-
-  syncOrientationPrompt();
-  syncTouchControlsVisibility();
-}
-
-function bindHoldButton(btnId, stateKey) {
-  const el = document.getElementById(btnId);
-  if (!el) return;
-
-  const press = e => {
-    e.preventDefault();
-    ensureAudioContext();
-    if (!autoLandscapeRequested && isMobileOrTabletDevice) {
-      autoLandscapeRequested = true;
-      requestAutomaticLandscape();
-    }
-    touchControlsState[stateKey] = true;
-    el.classList.add('pressed');
-  };
-
-  const release = e => {
-    e.preventDefault();
-    touchControlsState[stateKey] = false;
-    el.classList.remove('pressed');
-  };
-
-  el.addEventListener('pointerdown', press);
-  el.addEventListener('pointerup', release);
-  el.addEventListener('pointercancel', release);
-  el.addEventListener('pointerleave', release);
-}
-
-function bindMobileTouchButtons() {
-  bindHoldButton('touch-steer-left', 'steerLeft');
-  bindHoldButton('touch-steer-right', 'steerRight');
-  bindHoldButton('touch-gas', 'throttle');
-  bindHoldButton('touch-brake', 'brake');
-  bindHoldButton('touch-drift', 'drift');
-
-  const turboBtn = document.getElementById('touch-turbo');
-  turboBtn?.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    ensureAudioContext();
-    if (!raceActive || kartDestroyed) return;
-    if (kartState.turboFuel >= 20 && !kartState.turboLockedOut) {
-      kartState.boostTimer = 1.15;
-      kartState.turboFuel = 0;
-      updateTurboHUD();
-      playSoundCue('boost');
-      spawnEffectRing(myKart.position.x, myKart.position.z, 0x38bdf8, 10, myKart.position.y + 0.25);
-    }
-  });
-
-  const skillBtn = document.getElementById('touch-skill');
-  skillBtn?.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    ensureAudioContext();
-    if (!raceActive || kartDestroyed) return;
-    useCurrentSkill();
-  });
-}
-
-function syncTouchControlsVisibility() {
-  const touchHud = document.getElementById('mobile-touch-controls');
-  if (!touchHud) return;
-  const raceScreen = document.getElementById('race-screen');
-  const inRace = raceScreen && !raceScreen.classList.contains('hidden');
-  const showTouch = Boolean(isMobileOrTabletDevice && inRace);
-  touchHud.classList.toggle('active-touch-ui', showTouch);
-}
-
-function syncOrientationPrompt() {
-  const banner = document.getElementById('mobile-landscape-banner');
-  if (!banner) return;
-  isMobileOrTabletDevice = detectMobileOrTablet();
-  if (!isMobileOrTabletDevice) {
-    banner.classList.remove('show-prompt');
-    return;
-  }
-  if (isPortraitViewport()) {
-    banner.classList.add('show-prompt');
-  } else {
-    banner.classList.remove('show-prompt');
-  }
-}
-
-function handleResponsiveResize() {
-  syncOrientationPrompt();
-  syncTouchControlsVisibility();
-
-  const dpr = Math.min(window.devicePixelRatio || 1, isMobileOrTabletDevice ? 1.5 : 1.75);
-
-  if (renderer && camera) {
-    const container = document.getElementById('game-canvas-container');
-    const w = (container && container.clientWidth) || window.innerWidth;
-    const h = (container && container.clientHeight) || window.innerHeight;
-    if (w > 0 && h > 0) {
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setPixelRatio(dpr);
-      renderer.setSize(w, h);
-    }
-  }
-
-  if (previewRenderer && previewCamera) {
-    const pContainer = document.getElementById('kart-preview-canvas');
-    if (pContainer && pContainer.clientWidth > 0 && pContainer.clientHeight > 0) {
-      previewCamera.aspect = pContainer.clientWidth / pContainer.clientHeight;
-      previewCamera.updateProjectionMatrix();
-      previewRenderer.setPixelRatio(dpr);
-      previewRenderer.setSize(pContainer.clientWidth, pContainer.clientHeight);
-    }
-  }
-}
-
-window.addEventListener('resize', handleResponsiveResize);
-window.addEventListener('orientationchange', () => {
-  setTimeout(handleResponsiveResize, 120);
-});
-if (window.screen && window.screen.orientation && typeof window.screen.orientation.addEventListener === 'function') {
-  window.screen.orientation.addEventListener('change', () => {
-    setTimeout(handleResponsiveResize, 120);
-  });
-}
-
-document.addEventListener(
-  'pointerdown',
-  () => {
-    if (isMobileOrTabletDevice && !autoLandscapeRequested) {
-      autoLandscapeRequested = true;
-      requestAutomaticLandscape().then(() => setTimeout(syncOrientationPrompt, 150));
-    }
-  },
-  { passive: true }
-);
 
 function isPointSafeFromRoad(x, z, clearance = ROAD_HALF_WIDTH + 24) {
   if (!Array.isArray(trackSamples) || !trackSamples.length) return true;
@@ -1465,8 +990,6 @@ function hideRemovedBarsAndControls() {
 }
 
 function ensureDawnCynelAndMenuUI() {
-  ensureResponsiveStylesAndLandscapePrompt();
-
   const homeScreen = document.getElementById('homepage-screen');
   if (homeScreen && !document.getElementById('dawn-cynel-info-card')) {
     const card = document.createElement('div');
@@ -1610,7 +1133,6 @@ function ensureDawnCynelAndMenuUI() {
   }
 
   hideRemovedBarsAndControls();
-  syncTouchControlsVisibility();
 }
 
 function leaveRaceToHomepageCleanly() {
@@ -1619,11 +1141,6 @@ function leaveRaceToHomepageCleanly() {
   impactCamObj = null;
   impactCamWaitingForHit = false;
   impactCamMaxTimer = 0;
-  touchControlsState.steerLeft = false;
-  touchControlsState.steerRight = false;
-  touchControlsState.throttle = false;
-  touchControlsState.brake = false;
-  touchControlsState.drift = false;
   updateEngineSound(0, false, false);
 
   if (animFrameId) {
@@ -1654,7 +1171,6 @@ function leaveRaceToHomepageCleanly() {
     readyBtn.classList.remove('is-ready');
   }
 
-  syncTouchControlsVisibility();
   updateShopUI();
   updatePreviewKartColor();
 }
@@ -2920,11 +2436,6 @@ window.addEventListener('keyup', e => (keys[e.code] = false));
 socket.on('raceStarting', room => {
   document.getElementById('homepage-screen')?.classList.add('hidden');
   document.getElementById('race-screen')?.classList.remove('hidden');
-  syncTouchControlsVisibility();
-  if (isMobileOrTabletDevice && !autoLandscapeRequested) {
-    autoLandscapeRequested = true;
-    requestAutomaticLandscape();
-  }
   startRaceWorld(room);
 });
 
@@ -3703,13 +3214,11 @@ function startRaceWorld(room) {
   scene.background = new THREE.Color(activeTheme.skyMid);
   scene.fog = new THREE.FogExp2(activeTheme.fogColor, expanded ? 0.00085 : 0.001);
 
-  const dpr = Math.min(window.devicePixelRatio || 1, isMobileOrTabletDevice ? 1.5 : 1.75);
-  const initW = container.clientWidth || window.innerWidth;
-  const initH = container.clientHeight || window.innerHeight;
-  camera = new THREE.PerspectiveCamera(62, initW / Math.max(1, initH), 0.1, 1200);
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 1200);
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(dpr);
-  renderer.setSize(initW, initH);
+  renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true;
@@ -3812,7 +3321,6 @@ function startRaceWorld(room) {
   scene.add(directionArrow);
 
   spawnAIRacers(playerEntries.length);
-  syncTouchControlsVisibility();
 
   raceActive = false;
   let count = 3;
@@ -4306,7 +3814,6 @@ function finishRaceLocally() {
     setTimeout(() => {
       document.getElementById('race-screen')?.classList.add('hidden');
       document.getElementById('homepage-screen')?.classList.remove('hidden');
-      syncTouchControlsVisibility();
     }, 5000);
   }, 250);
 }
@@ -4347,7 +3854,6 @@ socket.on('returnToLobby', room => {
   updateEngineSound(0, false, false);
   document.getElementById('race-screen')?.classList.add('hidden');
   document.getElementById('homepage-screen')?.classList.remove('hidden');
-  syncTouchControlsVisibility();
   renderRoomPlayers(room);
 });
 
@@ -4804,8 +4310,8 @@ function updateMyKart(dt) {
   myKart.userData.shieldMesh.visible = kartState.shieldTimer > 0;
 
   let throttleInput = 0;
-  if (keys['KeyW'] || keys['ArrowUp'] || touchControlsState.throttle) throttleInput = 1;
-  else if (keys['KeyS'] || keys['ArrowDown'] || touchControlsState.brake) throttleInput = -1;
+  if (keys['KeyW'] || keys['ArrowUp']) throttleInput = 1;
+  else if (keys['KeyS'] || keys['ArrowDown']) throttleInput = -1;
   if (isReversed) throttleInput *= -1;
 
   if (throttleInput > 0 || isBoosting) {
@@ -4817,9 +4323,9 @@ function updateMyKart(dt) {
     if (Math.abs(kartState.speed) < 0.15) kartState.speed = 0;
   }
 
-  const steerLeft = keys['KeyA'] || keys['ArrowLeft'] || touchControlsState.steerLeft;
-  const steerRight = keys['KeyD'] || keys['ArrowRight'] || touchControlsState.steerRight;
-  const wantDrift = keys['ShiftLeft'] || keys['ShiftRight'] || touchControlsState.drift;
+  const steerLeft = keys['KeyA'] || keys['ArrowLeft'];
+  const steerRight = keys['KeyD'] || keys['ArrowRight'];
+  const wantDrift = keys['ShiftLeft'] || keys['ShiftRight'];
   const dirSign = kartState.speed >= 0 ? 1 : -1;
 
   if (wantDrift && Math.abs(kartState.speed) > 16 && (steerLeft || steerRight || kartState.driftDir !== 0)) {
@@ -5241,22 +4747,22 @@ function updateTrapsMissilesAndMeteors(dt) {
     m.rotation.y = m.userData.rotation;
 
     let hitSomething = false;
-    if (m.userData.attackerId !== myPlayerId && m.position.distanceTo(myKart.position) < 3.6) {
-      applySkillHitDamage(m.userData.attackerId, m.userData.skillKind || 'missile', 999);
-      hitSomething = true;
+    for (const bot of aiRacers) {
+      if (!bot.destroyed && bot.id !== m.userData.attackerId && m.position.distanceTo(bot.mesh.position) < 5.2) {
+        const isCrit = CRITICAL_SKILLS.has(m.userData.skillKind);
+        const exploded = damageBotWithSkill(bot, isCrit ? 999 : 35, isCrit);
+        if (m.userData.attackerId === myPlayerId) {
+          notifySkillImpactConfirmed(exploded ? `💥 BOOM! ${bot.name} HIT!` : `🎯 HIT ${bot.name}!`, bot.mesh);
+        }
+        hitSomething = true;
+        break;
+      }
     }
 
-    if (!hitSomething) {
-      for (const bot of aiRacers) {
-        if (!bot.destroyed && bot.id !== m.userData.attackerId && m.position.distanceTo(bot.mesh.position) < 4.5) {
-          damageBotWithSkill(bot, 999, true);
-          if (m.userData.attackerId === myPlayerId) {
-            notifySkillImpactConfirmed(`💥 CRIT HIT! ${bot.name}!`, bot.mesh);
-          }
-          hitSomething = true;
-          break;
-        }
-      }
+    if (!hitSomething && m.userData.attackerId !== myPlayerId && m.position.distanceTo(myKart.position) < 4.0) {
+      const kind = m.userData.skillKind || 'missile';
+      applySkillHitDamage(m.userData.attackerId, kind, CRITICAL_SKILLS.has(kind) ? 999 : 35);
+      hitSomething = true;
     }
 
     if (hitSomething || m.userData.life <= 0) {
@@ -5267,78 +4773,80 @@ function updateTrapsMissilesAndMeteors(dt) {
 
   for (let i = activeMeteors.length - 1; i >= 0; i--) {
     const met = activeMeteors[i];
-    const ud = met.userData;
-
-    if (ud.lockedBotRef && !ud.lockedBotRef.destroyed && ud.lockedBotRef.mesh) {
-      ud.targetX = ud.lockedBotRef.mesh.position.x;
-      ud.targetZ = ud.lockedBotRef.mesh.position.z;
-      ud.groundY = ud.lockedBotRef.mesh.position.y;
-    } else if (ud.lockedEnemyMesh) {
-      ud.targetX = ud.lockedEnemyMesh.position.x;
-      ud.targetZ = ud.lockedEnemyMesh.position.z;
-      ud.groundY = ud.lockedEnemyMesh.position.y;
+    if (met.userData.lockedEnemyMesh) {
+      met.userData.targetX = met.userData.lockedEnemyMesh.position.x;
+      met.userData.targetZ = met.userData.lockedEnemyMesh.position.z;
+      met.userData.groundY = met.userData.lockedEnemyMesh.position.y;
     }
 
-    met.position.x = THREE.MathUtils.lerp(met.position.x, ud.targetX, Math.min(1, 14 * dt));
-    met.position.z = THREE.MathUtils.lerp(met.position.z, ud.targetZ, Math.min(1, 14 * dt));
-    met.position.y -= 78 * dt;
+    met.position.x = THREE.MathUtils.lerp(met.position.x, met.userData.targetX, 0.38);
+    met.position.z = THREE.MathUtils.lerp(met.position.z, met.userData.targetZ, 0.38);
+    met.position.y -= 62 * dt;
 
-    if (ud.coreMesh) {
-      ud.coreMesh.rotation.x += 12 * dt;
-      ud.coreMesh.rotation.y += 10 * dt;
+    if (met.userData.coreMesh) {
+      met.userData.coreMesh.rotation.x += 9 * dt;
+      met.userData.coreMesh.rotation.y += 11 * dt;
+      met.userData.coreMesh.rotation.z += 7 * dt;
     }
-    if (ud.outerFire) {
-      const pulse = 1.0 + Math.sin(performance.now() * 0.03) * 0.14;
-      ud.outerFire.scale.setScalar(pulse);
+    if (met.userData.innerFire && met.userData.outerFire) {
+      const flicker = 0.92 + Math.sin(performance.now() * 0.035 + i) * 0.16;
+      met.userData.innerFire.scale.setScalar(flicker);
+      met.userData.outerFire.scale.setScalar(2.0 - flicker);
     }
 
-    ud.trailTimer = (ud.trailTimer || 0) + dt;
-    if (ud.trailTimer >= 0.035 && meteorFireParticles.length < 70) {
-      ud.trailTimer = 0;
-      const fpColors = [0xfef08a, 0xf97316, 0xef4444];
-      const fp = new THREE.Mesh(
-        new THREE.SphereGeometry(1.05, 6, 6),
+    met.userData.trailTimer = (met.userData.trailTimer || 0) + dt;
+    if (met.userData.trailTimer >= 0.03 && meteorFireParticles.length < 45) {
+      met.userData.trailTimer = 0;
+      const fireColors = [0xfef08a, 0xf97316, 0xef4444];
+      const ember = new THREE.Mesh(
+        new THREE.SphereGeometry(0.95 + Math.random() * 0.9, 6, 6),
         new THREE.MeshBasicMaterial({
-          color: fpColors[Math.floor(Math.random() * fpColors.length)],
+          color: fireColors[Math.floor(Math.random() * fireColors.length)],
           transparent: true,
           opacity: 0.85
         })
       );
-      fp.position.set(
-        met.position.x + (Math.random() - 0.5) * 3.2,
-        met.position.y + 2.2 + Math.random() * 2.5,
-        met.position.z + (Math.random() - 0.5) * 3.2
+      ember.position.set(
+        met.position.x + (Math.random() - 0.5) * 2.4,
+        met.position.y + 1.5,
+        met.position.z + (Math.random() - 0.5) * 2.4
       );
-      fp.userData = {
-        vx: (Math.random() - 0.5) * 5,
-        vy: 3 + Math.random() * 4,
-        vz: (Math.random() - 0.5) * 5,
-        life: 0.34,
-        maxLife: 0.34
+      ember.userData = {
+        vx: (Math.random() - 0.5) * 6,
+        vy: 8 + Math.random() * 8,
+        vz: (Math.random() - 0.5) * 6,
+        life: 0.42,
+        maxLife: 0.42
       };
-      scene.add(fp);
-      meteorFireParticles.push(fp);
+      scene.add(ember);
+      meteorFireParticles.push(ember);
     }
 
-    if (met.position.y <= ud.groundY + 0.6) {
-      spawnEffectRing(ud.targetX, ud.targetZ, 0xf97316, 26, ud.groundY + 0.25);
-      spawnEffectRing(ud.targetX, ud.targetZ, 0xfef08a, 18, ud.groundY + 0.45);
+    if (met.position.y <= (met.userData.groundY || 0) + 1.3) {
       playSoundCue('boom');
+      spawnEffectRing(met.position.x, met.position.z, 0xf97316, 26, (met.userData.groundY || 0) + 0.25);
+      spawnEffectRing(met.position.x, met.position.z, 0xef4444, 18, (met.userData.groundY || 0) + 0.5);
+      spawnEffectRing(met.position.x, met.position.z, 0xfacc15, 12, (met.userData.groundY || 0) + 0.8);
 
-      let hitBot = null;
+      let hitEnemyObj = null;
       aiRacers.forEach(bot => {
-        if (!bot.destroyed && Math.hypot(bot.mesh.position.x - ud.targetX, bot.mesh.position.z - ud.targetZ) < 15) {
+        const d = Math.hypot(bot.mesh.position.x - met.position.x, bot.mesh.position.z - met.position.z);
+        if (d < 18 || bot === met.userData.lockedBotRef) {
           damageBotWithSkill(bot, 999, true);
-          if (!hitBot) hitBot = bot;
+          hitEnemyObj = bot.mesh;
+          if (met.userData.attackerId === myPlayerId) {
+            notifySkillImpactConfirmed(`☄️ BOOM! ${bot.name} HIT!`, bot.mesh);
+          }
         }
       });
 
-      if (ud.attackerId === myPlayerId && hitBot) {
-        notifySkillImpactConfirmed(`☄️ METEOR HIT ${hitBot.name}!`, hitBot.mesh);
+      if (!hitEnemyObj && met.userData.attackerId === myPlayerId) {
+        notifySkillImpactConfirmed('☄️ METEOR BOOM!', met);
       }
 
-      if (ud.attackerId !== myPlayerId && Math.hypot(myKart.position.x - ud.targetX, myKart.position.z - ud.targetZ) < 12) {
-        applySkillHitDamage(ud.attackerId, 'meteor', 999);
+      if (met.userData.attackerId !== myPlayerId) {
+        const dMe = Math.hypot(myKart.position.x - met.position.x, myKart.position.z - met.position.z);
+        if (dMe < 14) applySkillHitDamage(met.userData.attackerId, 'meteor', 999);
       }
 
       scene.remove(met);
@@ -5348,20 +4856,21 @@ function updateTrapsMissilesAndMeteors(dt) {
 }
 
 function checkLapProgress() {
-  const closest = getClosestTrackSample(myKart.position);
-  const t = closest.t;
+  if (kartState.finished) return;
+  const { t } = getClosestTrackSample(myKart.position);
+
   if (t > 0.45 && t < 0.65) {
     kartState.passedHalfway = true;
   }
-  if (kartState.passedHalfway && t < 0.12) {
+
+  if (kartState.passedHalfway && t >= 0.035 && t <= 0.12) {
     kartState.passedHalfway = false;
     kartState.lap++;
     if (kartState.lap > 3) {
       finishRaceLocally();
-      return;
+    } else {
+      document.getElementById('hud-lap').textContent = kartState.lap;
     }
-    const lapEl = document.getElementById('hud-lap');
-    if (lapEl) lapEl.textContent = String(Math.min(3, kartState.lap));
   }
 }
 
@@ -5369,107 +4878,151 @@ function drawMinimap() {
   const canvas = document.getElementById('minimap-canvas');
   if (!canvas || !trackSamples.length) return;
   const ctx = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
-
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-  ctx.beginPath();
-  ctx.arc(w / 2, h / 2, w / 2 - 2, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  trackSamples.forEach(s => {
-    if (s.point.x < minX) minX = s.point.x;
-    if (s.point.x > maxX) maxX = s.point.x;
-    if (s.point.z < minZ) minZ = s.point.z;
-    if (s.point.z > maxZ) maxZ = s.point.z;
-  });
+  for (let i = 0; i < trackSamples.length; i += 4) {
+    const p = trackSamples[i].point;
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.z < minZ) minZ = p.z;
+    if (p.z > maxZ) maxZ = p.z;
+  }
 
   const pad = 16;
   const spanX = Math.max(1, maxX - minX);
   const spanZ = Math.max(1, maxZ - minZ);
-  const scale = Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanZ);
-  const offsetX = (w - spanX * scale) * 0.5 - minX * scale;
-  const offsetY = (h - spanZ * scale) * 0.5 - minZ * scale;
+  const scale = Math.min((canvas.width - pad * 2) / spanX, (canvas.height - pad * 2) / spanZ);
+  const offsetX = (canvas.width - spanX * scale) * 0.5 - minX * scale;
+  const offsetY = (canvas.height - spanZ * scale) * 0.5 - minZ * scale;
 
   const toMap = (x, z) => ({
-    x: x * scale + offsetX,
-    y: z * scale + offsetY
+    mx: x * scale + offsetX,
+    my: z * scale + offsetY
   });
 
-  ctx.strokeStyle = 'rgba(226, 232, 240, 0.85)';
-  ctx.lineWidth = 4;
   ctx.beginPath();
-  trackSamples.forEach((s, idx) => {
-    const pt = toMap(s.point.x, s.point.z);
-    if (idx === 0) ctx.moveTo(pt.x, pt.y);
-    else ctx.lineTo(pt.x, pt.y);
-  });
+  for (let i = 0; i <= trackSamples.length; i += 4) {
+    const p = trackSamples[i % trackSamples.length].point;
+    const { mx, my } = toMap(p.x, p.z);
+    if (i === 0) ctx.moveTo(mx, my);
+    else ctx.lineTo(mx, my);
+  }
   ctx.closePath();
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  const finishSample = trackSamples[Math.floor((trackSamples.length - 1) * 0.04)];
+  const fLeft = finishSample.point.clone().addScaledVector(finishSample.right, -ROAD_HALF_WIDTH);
+  const fRight = finishSample.point.clone().addScaledVector(finishSample.right, ROAD_HALF_WIDTH);
+  const mL = toMap(fLeft.x, fLeft.z);
+  const mR = toMap(fRight.x, fRight.z);
+
+  ctx.beginPath();
+  ctx.moveTo(mL.mx, mL.my);
+  ctx.lineTo(mR.mx, mR.my);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3.5;
   ctx.stroke();
 
   aiRacers.forEach(bot => {
-    if (bot.destroyed) return;
-    const bPt = toMap(bot.mesh.position.x, bot.mesh.position.z);
-    ctx.fillStyle = '#c084fc';
+    const { mx, my } = toMap(bot.mesh.position.x, bot.mesh.position.z);
+    ctx.fillStyle = bot.destroyed ? '#ef4444' : '#f97316';
     ctx.beginPath();
-    ctx.arc(bPt.x, bPt.y, 4, 0, Math.PI * 2);
+    ctx.arc(mx, my, 4, 0, Math.PI * 2);
     ctx.fill();
   });
 
   Object.values(remoteKarts).forEach(rk => {
-    const rPt = toMap(rk.position.x, rk.position.z);
+    const { mx, my } = toMap(rk.position.x, rk.position.z);
     ctx.fillStyle = '#38bdf8';
     ctx.beginPath();
-    ctx.arc(rPt.x, rPt.y, 4.5, 0, Math.PI * 2);
+    ctx.arc(mx, my, 4.5, 0, Math.PI * 2);
     ctx.fill();
   });
 
-  const mePt = toMap(myKart.position.x, myKart.position.z);
-  ctx.fillStyle = '#facc15';
-  ctx.beginPath();
-  ctx.arc(mePt.x, mePt.y, 5.5, 0, Math.PI * 2);
-  ctx.fill();
+  if (myKart) {
+    const { mx, my } = toMap(myKart.position.x, myKart.position.z);
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.arc(mx, my, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
 }
 
-function addBillboardToTrack(imageUrl, trackT = 0.14) {
-  if (!scene || !trackSamples.length) return;
-  const sampleIdx = Math.floor(trackT * (trackSamples.length - 1));
-  const sample = trackSamples[sampleIdx];
-  const sideOffset = ROAD_HALF_WIDTH + 9.5;
-  const pos = sample.point.clone().addScaledVector(sample.right, sideOffset);
-
-  const group = new THREE.Group();
-  group.position.set(pos.x, sample.point.y, pos.z);
-
-  const postMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, metalness: 0.5 });
-  const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 8.5, 8), postMat);
-  postL.position.set(-3.4, 4.25, 0);
-  const postR = postL.clone();
-  postR.position.x = 3.4;
-
-  const frame = new THREE.Mesh(
-    new THREE.BoxGeometry(8.6, 4.6, 0.35),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.4 })
-  );
-  frame.position.set(0, 7.6, 0);
+function addBillboardToTrack(imagePath = 'daughter.jpg', trackT = 0.14) {
+  if (!scene || !trackCurve) return;
 
   const loader = new THREE.TextureLoader();
-  const tex = loader.load(imageUrl);
-  const boardFace = new THREE.Mesh(
-    new THREE.PlaneGeometry(8.0, 4.0),
-    new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+  const texture = loader.load(
+    imagePath,
+    tex => {
+      if ('colorSpace' in tex && THREE.SRGBColorSpace) {
+        tex.colorSpace = THREE.SRGBColorSpace;
+      }
+      tex.needsUpdate = true;
+    },
+    undefined,
+    err => {
+      console.error('Failed to load billboard texture:', imagePath, err);
+    }
   );
-  boardFace.position.set(0, 7.6, 0.2);
 
-  group.add(postL, postR, frame, boardFace);
-  group.lookAt(sample.point.x, sample.point.y + 5.5, sample.point.z);
-  scene.add(group);
+  const sample = trackCurve.getPoint(trackT);
+  const elev = typeof getBridgeElevation === 'function' ? getBridgeElevation(trackT) : sample.y;
+  const right = new THREE.Vector3()
+    .crossVectors(
+      trackCurve.getTangent(trackT).normalize(),
+      new THREE.Vector3(0, 1, 0)
+    )
+    .normalize();
+
+  const sideOffset = (typeof ROAD_HALF_WIDTH === 'number' ? ROAD_HALF_WIDTH : 17) + 17;
+  const boardW = 26;
+  const boardH = 16;
+  const yCenter = elev + 12.5;
+
+  const boardGroup = new THREE.Group();
+  boardGroup.position.set(
+    sample.x + right.x * sideOffset,
+    yCenter,
+    sample.z + right.z * sideOffset
+  );
+  boardGroup.lookAt(sample.x, yCenter, sample.z);
+
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.8 });
+  const trimMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const backingMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.6 });
+
+  [-boardW * 0.35, boardW * 0.35].forEach(px => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 13, 12), postMat);
+    post.position.set(px, -boardH * 0.5 - 5.5, -0.35);
+    boardGroup.add(post);
+  });
+
+  const casing = new THREE.Mesh(new THREE.BoxGeometry(boardW + 1.4, boardH + 1.4, 0.7), backingMat);
+  casing.position.z = -0.25;
+
+  const topLightBar = new THREE.Mesh(new THREE.BoxGeometry(boardW + 1.2, 0.45, 1.3), trimMat);
+  topLightBar.position.set(0, boardH * 0.5 + 0.65, 0.55);
+
+  const bottomLightBar = new THREE.Mesh(new THREE.BoxGeometry(boardW + 1.2, 0.45, 1.3), trimMat);
+  bottomLightBar.position.set(0, -boardH * 0.5 - 0.65, 0.55);
+
+  const photoPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(boardW, boardH),
+    new THREE.MeshBasicMaterial({
+      map: texture,
+      color: 0xffffff,
+      side: THREE.DoubleSide
+    })
+  );
+  photoPlane.position.z = 0.16;
+
+  boardGroup.add(casing, topLightBar, bottomLightBar, photoPlane);
+  scene.add(boardGroup);
 }
-"""
-
-with open("game_2.js", "w", encoding="utf-8") as f:
-    f.write(code)
-
-print("Updated game_2.js successfully. Length:", len(code))
