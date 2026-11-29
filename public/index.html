@@ -180,7 +180,7 @@
       <section class="panel lobby-panel">
         <div class="panel-header-row">
           <h2>RACE SETUP &amp; LOBBY</h2>
-          <span class="live-tag" id="mode-status-tag">ONLINE / SOLO</span>
+          <span class="live-tag" id="mode-status-tag">SELECT MODE</span>
         </div>
 
         <div class="map-selector-box">
@@ -201,30 +201,47 @@
         </div>
 
         <div class="mode-switch-row">
-          <button id="btn-play-offline" class="btn-mode-offline" type="button">🤖 PLAY OFFLINE</button>
+          <button id="btn-play-offline" class="btn-mode-offline" type="button">🤖 PLAY WITH BOTS</button>
           <button id="btn-play-online" class="btn-mode-online" type="button">🌐 PLAY ONLINE</button>
         </div>
 
-        <div id="lobby-join-controls">
-          <button id="btn-create-room" class="btn-primary">+ CREATE RACE ROOM</button>
-          <div class="divider">OR JOIN FRIEND (INVITED ONLY)</div>
-          <div class="join-row">
-            <input id="room-code-input" type="text" maxlength="6" placeholder="CODE (E.G. A7K2)" />
-            <button id="btn-join-room" class="btn-secondary">JOIN</button>
+        <!-- SEPARATE ROOM: PLAY WITH BOTS -->
+        <div id="bots-room-view" class="hidden">
+          <div class="room-code-banner">
+            🤖 MODE: <strong>PLAY WITH BOTS (SOLO)</strong>
           </div>
-          <p id="lobby-error" class="error-text"></p>
+          <ul id="bots-player-list" class="player-list">
+            <li><span>🏎️ You (Host)</span><span>READY</span></li>
+            <li><span>🤖 Bot Racer Alpha</span><span>AI BOT</span></li>
+            <li><span>🤖 Bot Racer Turbo</span><span>AI BOT</span></li>
+            <li><span>🤖 Bot Racer Drift</span><span>AI BOT</span></li>
+          </ul>
+          <button id="btn-start-bots-race" class="btn-ready" type="button">START RACE WITH BOTS!</button>
         </div>
 
-        <div id="lobby-room-view" class="hidden">
-          <div class="room-code-banner">
-            ROOM CODE: <strong id="display-room-code">----</strong>
+        <!-- SEPARATE ROOM: PLAY ONLINE (INVITED ONLY, NO BOTS) -->
+        <div id="online-mode-section">
+          <div id="lobby-join-controls">
+            <button id="btn-create-room" class="btn-primary" type="button">+ CREATE ONLINE ROOM</button>
+            <div class="divider">OR JOIN FRIEND (INVITED ONLY • NO BOTS)</div>
+            <div class="join-row">
+              <input id="room-code-input" type="text" maxlength="6" placeholder="CODE (E.G. A7K2)" />
+              <button id="btn-join-room" class="btn-secondary" type="button">JOIN</button>
+            </div>
+            <p id="lobby-error" class="error-text"></p>
           </div>
-          <div id="invite-link-box" class="invite-box hidden">
-            <span id="invite-status-text">Invited players only • No bots</span>
-            <button id="btn-copy-invite" class="btn-copy-invite" type="button">COPY INVITE</button>
+
+          <div id="lobby-room-view" class="hidden">
+            <div class="room-code-banner">
+              🌐 ONLINE ROOM: <strong id="display-room-code">----</strong>
+            </div>
+            <div id="invite-link-box" class="invite-box">
+              <span id="invite-status-text">Online Only • Invited Players • No Bots</span>
+              <button id="btn-copy-invite" class="btn-copy-invite" type="button">COPY INVITE</button>
+            </div>
+            <ul id="room-player-list" class="player-list"></ul>
+            <button id="btn-ready" class="btn-ready" type="button">READY TO RACE!</button>
           </div>
-          <ul id="room-player-list" class="player-list"></ul>
-          <button id="btn-ready" class="btn-ready">READY TO RACE!</button>
         </div>
 
         <div class="controls-guide">
