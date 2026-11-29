@@ -2,28 +2,41 @@
   "use strict";
 
   const state = {
-    steer: 0,       // -1 (left) to +1 (right)
-    throttle: 0,    // -1 (forward/gas) to +1 (back/brake)
+    steerX: 0,       // -1 (left) to +1 (right)
+    throttleY: 0,    // -1 (up/forward) to +1 (down/back)
+    steerLeft: false,
+    steerRight: false,
     gas: false,
     brake: false,
     drift: false,
     turbo: false,
-    skillTriggered: false,
-    reviveTriggered: false,
+    skill: false,
+    revive: false,
     forceLandscape: false,
     dismissedRotate: false
   };
 
   window.mobileControls = state;
+  window.touchInput = state;
 
-  function detectTouchOrTablet() {
-    const hasTouch =
+  function isTabletOrPhone() {
+    const touchCapable =
       "ontouchstart" in window ||
-      navigator.maxTouchPoints > 0 ||
-      window.matchMedia("(hover: none) and (pointer: coarse)").matches ||
-      window.innerWidth <= 1024;
+      (navigator.maxTouchPoints && navigator.maxTouchPoints > 0) ||
+      window.matchMedia("(pointer: coarse)").matches ||
+      window.matchMedia("(any-pointer: coarse)").matches;
 
-    document.body.classList.toggle("is-touch-device", Boolean(hasTouch));
+    const smallOrTabletViewport =
+      Math.min(window.innerWidth, window.innerHeight) <= 950 ||
+      window.innerWidth <= 1366;
+
+    return Boolean(touchCapable && smallOrTabletViewport) || window.innerWidth <= 1024;
+  }
+
+  function applyDeviceClass() {
+    const active = isTabletOrPhone();
+    document.body.classList.toggle("is-touch-device", active);
+    document.documentElement.classList.toggle("is-touch-device", active);
   }
 
   function updateOrientationOverlay() {
@@ -31,78 +44,125 @@
     if (!overlay) return;
 
     const isPortrait = window.innerHeight > window.innerWidth;
-    const isSmallScreen = Math.min(window.innerWidth, window.innerHeight) <= 768;
+    const isPhoneOrSmallTablet = Math.min(window.innerWidth, window.innerHeight) <= 768;
     const shouldShow =
       isPortrait &&
-      isSmallScreen &&
+      isPhoneOrSmallTablet &&
       !state.forceLandscape &&
       !state.dismissedRotate;
 
     overlay.classList.toggle("active", shouldShow);
   }
 
-  function dispatchKey(code, key, down) {
-    const eventType = down ? "keydown" : "keyup";
-    const ev = new KeyboardEvent(eventType, {
+  function emitKey(code, key, isDown) {
+    const type = isDown ? "keydown" : "keyup";
+    const opts = {
       code,
       key,
+      keyCode: getKeyCode(code),
+      which: getKeyCode(code),
       bubbles: true,
       cancelable: true
-    });
-    window.dispatchEvent(ev);
-    document.dispatchEvent(ev);
+    };
+    window.dispatchEvent(new KeyboardEvent(type, opts));
+    document.dispatchEvent(new KeyboardEvent(type, opts));
   }
 
-  function bindHoldButton(elementId, code, key, onChange) {
-    const btn = document.getElementById(elementId);
+  function getKeyCode(code) {
+    const map = {
+      ArrowUp: 38,
+      ArrowDown: 40,
+      ArrowLeft: 37,
+      ArrowRight: 39,
+      KeyW: 87,
+      KeyS: 83,
+      KeyA: 65,
+      KeyD: 68,
+      ShiftLeft: 16,
+      KeyE: 69,
+      KeyF: 70,
+      Space: 32,
+      KeyR: 82
+    };
+    return map[code] || 0;
+  }
+
+  function bindHoldButton(id, primaryCode, primaryKey, secondaryCode, secondaryKey, onState) {
+    const btn = document.getElementById(id);
     if (!btn) return;
 
-    let active = false;
+    let isHeld = false;
+
+    const start = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (isHeld) return;
+      isHeld = true;
+      btn.classList.add("pressed");
+      if (onState) onState(true);
+      emitKey(primaryCode, primaryKey, true);
+      if (secondaryCode) emitKey(secondaryCode, secondaryKey, true);
+    };
+
+    const end = (e) => {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      if (!isHeld) return;
+      isHeld = false;
+      btn.classList.remove("pressed");
+      if (onState) onState(false);
+      emitKey(primaryCode, primaryKey, false);
+      if (secondaryCode) emitKey(secondaryCode, secondaryKey, false);
+    };
+
+    btn.addEventListener("pointerdown", start, { passive: false });
+    btn.addEventListener("pointerup", end, { passive: false });
+    btn.addEventListener("pointercancel", end, { passive: false });
+    btn.addEventListener("lostpointercapture", end, { passive: false });
+
+    btn.addEventListener("touchstart", start, { passive: false });
+    btn.addEventListener("touchend", end, { passive: false });
+    btn.addEventListener("touchcancel", end, { passive: false });
+  }
+
+  function bindSkillOrReviveButton(id, code, key, propName) {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+
+    let triggeredThisPress = false;
 
     const press = (e) => {
-      if (e) e.preventDefault();
-      if (active) return;
-      active = true;
+      e.preventDefault();
+      e.stopPropagation();
+      if (triggeredThisPress) return;
+      triggeredThisPress = true;
+      state[propName] = true;
       btn.classList.add("pressed");
-      if (onChange) onChange(true);
-      dispatchKey(code, key, true);
+      emitKey(code, key, true);
     };
 
     const release = (e) => {
-      if (e) e.preventDefault();
-      if (!active) return;
-      active = false;
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      if (!triggeredThisPress) return;
+      triggeredThisPress = false;
+      state[propName] = false;
       btn.classList.remove("pressed");
-      if (onChange) onChange(false);
-      dispatchKey(code, key, false);
+      emitKey(code, key, false);
     };
 
-    btn.addEventListener("pointerdown", press);
-    btn.addEventListener("pointerup", release);
-    btn.addEventListener("pointercancel", release);
-    btn.addEventListener("pointerleave", release);
+    btn.addEventListener("pointerdown", press, { passive: false });
+    btn.addEventListener("pointerup", release, { passive: false });
+    btn.addEventListener("pointercancel", release, { passive: false });
+    btn.addEventListener("lostpointercapture", release, { passive: false });
+
     btn.addEventListener("touchstart", press, { passive: false });
     btn.addEventListener("touchend", release, { passive: false });
     btn.addEventListener("touchcancel", release, { passive: false });
-  }
-
-  function bindTapButton(elementId, code, key, onTap) {
-    const btn = document.getElementById(elementId);
-    if (!btn) return;
-
-    const trigger = (e) => {
-      if (e) e.preventDefault();
-      btn.classList.add("pressed");
-      if (onTap) onTap();
-      dispatchKey(code, key, true);
-      setTimeout(() => {
-        btn.classList.remove("pressed");
-        dispatchKey(code, key, false);
-      }, 90);
-    };
-
-    btn.addEventListener("pointerdown", trigger);
-    btn.addEventListener("touchstart", trigger, { passive: false });
   }
 
   function initJoystick() {
@@ -112,48 +172,58 @@
     if (!zone || !base || !thumb) return;
 
     const maxRadius = 34;
-    let pointerId = null;
+    let activePointerId = null;
     let centerX = 0;
     let centerY = 0;
-    let leftHeld = false;
-    let rightHeld = false;
-    let upHeld = false;
-    let downHeld = false;
 
-    function syncJoystickKeys(nx, ny) {
-      const deadzone = 0.25;
+    let leftOn = false;
+    let rightOn = false;
+    let gasOn = false;
+    let brakeOn = false;
+
+    function syncAxes(nx, ny) {
+      const deadzone = 0.22;
       const wantLeft = nx < -deadzone;
       const wantRight = nx > deadzone;
-      const wantUp = ny < -deadzone;
-      const wantDown = ny > deadzone;
+      const wantGas = ny < -deadzone;
+      const wantBrake = ny > deadzone;
 
-      if (wantLeft !== leftHeld) {
-        leftHeld = wantLeft;
-        dispatchKey("ArrowLeft", "ArrowLeft", wantLeft);
+      state.steerLeft = wantLeft;
+      state.steerRight = wantRight;
+      state.gas = wantGas;
+      state.brake = wantBrake;
+
+      if (wantLeft !== leftOn) {
+        leftOn = wantLeft;
+        emitKey("ArrowLeft", "ArrowLeft", wantLeft);
+        emitKey("KeyA", "a", wantLeft);
       }
-      if (wantRight !== rightHeld) {
-        rightHeld = wantRight;
-        dispatchKey("ArrowRight", "ArrowRight", wantRight);
+      if (wantRight !== rightOn) {
+        rightOn = wantRight;
+        emitKey("ArrowRight", "ArrowRight", wantRight);
+        emitKey("KeyD", "d", wantRight);
       }
-      if (wantUp !== upHeld) {
-        upHeld = wantUp;
-        dispatchKey("ArrowUp", "ArrowUp", wantUp);
+      if (wantGas !== gasOn) {
+        gasOn = wantGas;
+        emitKey("ArrowUp", "ArrowUp", wantGas);
+        emitKey("KeyW", "w", wantGas);
       }
-      if (wantDown !== downHeld) {
-        downHeld = wantDown;
-        dispatchKey("ArrowDown", "ArrowDown", wantDown);
+      if (wantBrake !== brakeOn) {
+        brakeOn = wantBrake;
+        emitKey("ArrowDown", "ArrowDown", wantBrake);
+        emitKey("KeyS", "s", wantBrake);
       }
     }
 
-    function resetJoystick() {
-      pointerId = null;
-      state.steer = 0;
-      state.throttle = 0;
+    function resetThumb() {
+      activePointerId = null;
+      state.steerX = 0;
+      state.throttleY = 0;
       thumb.style.transform = "translate(0px, 0px)";
-      syncJoystickKeys(0, 0);
+      syncAxes(0, 0);
     }
 
-    function moveThumb(clientX, clientY) {
+    function updatePosition(clientX, clientY) {
       let dx = clientX - centerX;
       let dy = clientY - centerY;
       const dist = Math.hypot(dx, dy);
@@ -166,41 +236,56 @@
       thumb.style.transform = `translate(${dx}px, ${dy}px)`;
       const nx = dx / maxRadius;
       const ny = dy / maxRadius;
-      state.steer = nx;
-      state.throttle = ny;
-      syncJoystickKeys(nx, ny);
+      state.steerX = nx;
+      state.throttleY = ny;
+      syncAxes(nx, ny);
     }
 
-    zone.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      if (pointerId !== null) return;
-      pointerId = e.pointerId;
-      zone.setPointerCapture(pointerId);
+    zone.addEventListener(
+      "pointerdown",
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (activePointerId !== null) return;
+        activePointerId = e.pointerId;
+        try {
+          zone.setPointerCapture(activePointerId);
+        } catch (_) {}
 
-      const rect = base.getBoundingClientRect();
-      centerX = rect.left + rect.width / 2;
-      centerY = rect.top + rect.height / 2;
-      moveThumb(e.clientX, e.clientY);
-    });
+        const rect = base.getBoundingClientRect();
+        centerX = rect.left + rect.width / 2;
+        centerY = rect.top + rect.height / 2;
+        updatePosition(e.clientX, e.clientY);
+      },
+      { passive: false }
+    );
 
-    zone.addEventListener("pointermove", (e) => {
-      if (e.pointerId !== pointerId) return;
-      e.preventDefault();
-      moveThumb(e.clientX, e.clientY);
-    });
+    zone.addEventListener(
+      "pointermove",
+      (e) => {
+        if (e.pointerId !== activePointerId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        updatePosition(e.clientX, e.clientY);
+      },
+      { passive: false }
+    );
 
-    const endPointer = (e) => {
-      if (e.pointerId !== pointerId) return;
-      e.preventDefault();
-      resetJoystick();
+    const finishDrag = (e) => {
+      if (e && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      resetThumb();
     };
 
-    zone.addEventListener("pointerup", endPointer);
-    zone.addEventListener("pointercancel", endPointer);
-    zone.addEventListener("lostpointercapture", resetJoystick);
+    zone.addEventListener("pointerup", finishDrag, { passive: false });
+    zone.addEventListener("pointercancel", finishDrag, { passive: false });
+    zone.addEventListener("lostpointercapture", resetThumb);
   }
 
-  function initRotationButtons() {
+  function initRotationControls() {
     const forceBtn = document.getElementById("btn-force-landscape");
     const dismissBtn = document.getElementById("btn-dismiss-rotate");
 
@@ -214,9 +299,7 @@
           if (screen.orientation && screen.orientation.lock) {
             await screen.orientation.lock("landscape");
           }
-        } catch (_) {
-          // Browser may block orientation lock; overlay still hides for session
-        }
+        } catch (_) {}
         updateOrientationOverlay();
       });
     }
@@ -229,47 +312,58 @@
     }
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    detectTouchOrTablet();
+  function initAll() {
+    applyDeviceClass();
     updateOrientationOverlay();
     initJoystick();
-    initRotationButtons();
+    initRotationControls();
 
-    bindHoldButton("touch-steer-left", "ArrowLeft", "ArrowLeft", (v) => {
-      state.steer = v ? -1 : 0;
+    bindHoldButton("touch-steer-left", "ArrowLeft", "ArrowLeft", "KeyA", "a", (v) => {
+      state.steerLeft = v;
+      state.steerX = v ? -1 : 0;
     });
-    bindHoldButton("touch-steer-right", "ArrowRight", "ArrowRight", (v) => {
-      state.steer = v ? 1 : 0;
+
+    bindHoldButton("touch-steer-right", "ArrowRight", "ArrowRight", "KeyD", "d", (v) => {
+      state.steerRight = v;
+      state.steerX = v ? 1 : 0;
     });
-    bindHoldButton("touch-gas", "ArrowUp", "ArrowUp", (v) => {
+
+    bindHoldButton("touch-gas", "ArrowUp", "ArrowUp", "KeyW", "w", (v) => {
       state.gas = v;
+      state.throttleY = v ? -1 : 0;
     });
-    bindHoldButton("touch-brake", "ArrowDown", "ArrowDown", (v) => {
+
+    bindHoldButton("touch-brake", "ArrowDown", "ArrowDown", "KeyS", "s", (v) => {
       state.brake = v;
+      state.throttleY = v ? 1 : 0;
     });
-    bindHoldButton("touch-drift", "ShiftLeft", "Shift", (v) => {
+
+    bindHoldButton("touch-drift", "ShiftLeft", "Shift", null, null, (v) => {
       state.drift = v;
     });
-    bindHoldButton("touch-turbo", "KeyE", "e", (v) => {
+
+    bindHoldButton("touch-turbo", "KeyE", "e", "KeyF", "f", (v) => {
       state.turbo = v;
     });
 
-    bindTapButton("touch-skill", "Space", " ", () => {
-      state.skillTriggered = true;
-    });
-    bindTapButton("touch-revive", "KeyR", "r", () => {
-      state.reviveTriggered = true;
-    });
-  });
+    bindSkillOrReviveButton("touch-skill", "Space", " ", "skill");
+    bindSkillOrReviveButton("touch-revive", "KeyR", "r", "revive");
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initAll);
+  } else {
+    initAll();
+  }
 
   window.addEventListener("resize", () => {
-    detectTouchOrTablet();
+    applyDeviceClass();
     updateOrientationOverlay();
   });
 
   window.addEventListener("orientationchange", () => {
     setTimeout(() => {
-      detectTouchOrTablet();
+      applyDeviceClass();
       updateOrientationOverlay();
     }, 120);
   });
