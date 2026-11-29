@@ -3,7 +3,7 @@ const socket = typeof io === 'function' ? io() : {
   emit: () => {}
 };
 
-const STORAGE_KEY = 'dawn_cynel_crazy_kart_profile_v4';
+const STORAGE_KEY = 'dawn_cynel_crazy_kart_profile_v5';
 const BASE_KART_SPEED = 56;
 
 const KART_SKINS = {
@@ -33,29 +33,29 @@ const LIVERY_DESIGNS = {
 };
 
 const CAR_CUSTOM_PARTS = {
-  gt_wing_pro: { name: 'Twin GT Wing', slot: 'wing', cost: 80 },
-  aero_fin_twin: { name: 'Shark Fin', slot: 'wing', cost: 110 },
-  vortex_spoiler: { name: 'Vortex Blade', slot: 'wing', cost: 140 },
-  halo_ring_top: { name: 'Halo Canopy', slot: 'roof', cost: 95 },
-  beacon_strobe: { name: 'Strobe Lightbar', slot: 'roof', cost: 120 },
-  plasma_core_pod: { name: 'Plasma Reactor', slot: 'roof', cost: 165 },
-  bullbar_ram: { name: 'Front Ram Bar', slot: 'bumper', cost: 85 },
-  fang_splitter: { name: 'Fang Splitter', slot: 'bumper', cost: 115 },
-  laser_grille: { name: 'Pulse Grille', slot: 'bumper', cost: 150 },
-  quad_thruster: { name: 'Quad Exhaust', slot: 'exhaust', cost: 90 },
-  afterburner_ring: { name: 'Sonic Nozzles', slot: 'exhaust', cost: 135 },
-  arc_coil_exhaust: { name: 'Arc Coils', slot: 'exhaust', cost: 170 },
-  wide_arch_fender: { name: 'Wide Fenders', slot: 'bodykit', cost: 100 },
-  side_blades_aero: { name: 'Side Aero Skirts', slot: 'bodykit', cost: 125 },
-  armor_plates_side: { name: 'Side Armor Plates', slot: 'bodykit', cost: 155 },
-  chrome_rim_spin: { name: 'Chrome Spinner Rims', slot: 'wheels', cost: 90 },
-  gold_spoke_rims: { name: 'Gold Spoke Rims', slot: 'wheels', cost: 130 },
-  neon_tire_ring: { name: 'Neon Rim Rings', slot: 'wheels', cost: 160 },
-  pilot_visor_gold: { name: 'Gold Visor', slot: 'helmet', cost: 75 },
-  pilot_horns_helm: { name: 'Horned Helmet', slot: 'helmet', cost: 120 }
+  gt_wing_pro: { name: 'Twin GT Wing', slot: 'wing' },
+  aero_fin_twin: { name: 'Shark Fin', slot: 'wing' },
+  vortex_spoiler: { name: 'Vortex Blade', slot: 'wing' },
+  halo_ring_top: { name: 'Halo Canopy', slot: 'roof' },
+  beacon_strobe: { name: 'Strobe Lightbar', slot: 'roof' },
+  plasma_core_pod: { name: 'Plasma Reactor', slot: 'roof' },
+  bullbar_ram: { name: 'Front Ram Bar', slot: 'bumper' },
+  fang_splitter: { name: 'Fang Splitter', slot: 'bumper' },
+  laser_grille: { name: 'Pulse Grille', slot: 'bumper' },
+  quad_thruster: { name: 'Quad Exhaust', slot: 'exhaust' },
+  afterburner_ring: { name: 'Sonic Nozzles', slot: 'exhaust' },
+  arc_coil_exhaust: { name: 'Arc Coils', slot: 'exhaust' },
+  wide_arch_fender: { name: 'Wide Fenders', slot: 'bodykit' },
+  side_blades_aero: { name: 'Side Aero Skirts', slot: 'bodykit' },
+  armor_plates_side: { name: 'Side Armor Plates', slot: 'bodykit' },
+  chrome_rim_spin: { name: 'Chrome Spinner Rims', slot: 'wheels' },
+  gold_spoke_rims: { name: 'Gold Spoke Rims', slot: 'wheels' },
+  neon_tire_ring: { name: 'Neon Rim Rings', slot: 'wheels' },
+  pilot_visor_gold: { name: 'Gold Visor', slot: 'helmet' },
+  pilot_horns_helm: { name: 'Horned Helmet', slot: 'helmet' }
 };
 
-const SKILL_SHOP_ITEMS = {
+const SKILL_POOL_ITEMS = {
   missile: { icon: '🎯', name: 'Homing Rocket', desc: 'Tracks rival karts along the road.' },
   freeze: { icon: '❄️', name: 'Freeze Nova', desc: 'Slows nearby rivals with frost shock.' },
   meteor: { icon: '☄️', name: 'Meteor Strike', desc: 'Calls down a heavy impact meteor.' },
@@ -81,44 +81,6 @@ const BILLBOARD_MESSAGES = [
   'LIVE MULTIPLAYER GP'
 ];
 
-const SKIN_COSTS = {
-  blue: 120,
-  green: 150,
-  purple: 180,
-  gold: 220,
-  neon: 260,
-  crimson_rose: 160,
-  amber_sun: 170,
-  lime_volt: 175,
-  indigo_wave: 185,
-  orange_magma: 195,
-  teal_tide: 205
-};
-
-const LIVERY_COSTS = {
-  classic: 0,
-  cyber: 90,
-  flame: 130,
-  stealth_camo: 110,
-  royal_crest: 150,
-  arctic_race: 120,
-  venom_strike: 140,
-  sunset_gt: 145
-};
-
-const SKILL_COSTS = {
-  missile: 100,
-  freeze: 130,
-  meteor: 180,
-  plasma: 160,
-  cluster: 140,
-  question_reverse: 150,
-  ufo_float: 165,
-  lightning_bolt: 175,
-  bouncing_ball: 185,
-  emp_shock: 155
-};
-
 let windAnimatedTrees = [];
 let ambientSceneryMotes = [];
 let seaFishList = [];
@@ -131,6 +93,11 @@ let cameraMode = 0;
 // 'online' = Play Online (separate room, invited players only, no bots)
 let playMode = 'bots';
 let isBotSession = true;
+let autoGasActive = false;
+let onlinePlayersCount = 1;
+let openMicEnabled = false;
+let micStreamRef = null;
+let worldChatMessages = [];
 
 function isPointSafeFromRoad(x, z, clearance = ROAD_HALF_WIDTH + 24) {
   if (!Array.isArray(trackSamples) || !trackSamples.length) return true;
@@ -964,17 +931,15 @@ function applyVisualAndAudioSettings() {
 
 function hideRemovedBarsAndControls() {
   const selectors = [
-    '#hud-hp-bar',
-    '#hud-hp-val',
-    '.hp-bar',
-    '.health-bar',
-    '.health-container',
+    '#hud-coins',
+    '#hud-session-coins',
+    '#coins-earned-summary',
     '#builtin-weapon-selector',
     '#builtin-skill-buttons-bar'
   ];
   selectors.forEach(sel => {
     document.querySelectorAll(sel).forEach(el => {
-      const box = el.closest('.stat-bar, .hud-bar, .bar-row, .meter-box') || el;
+      const box = el.closest('.stat-bar, .hud-bar, .bar-row, .meter-box, .coin-box, .hud-coins') || el;
       box.style.display = 'none';
     });
   });
@@ -988,9 +953,11 @@ function hideRemovedBarsAndControls() {
         txt.includes('Drift & Turbo') ||
         txt.includes('Trap Armor') ||
         txt.includes('E or F') ||
-        txt.includes('Refreshable Turbo')
+        txt.includes('Refreshable Turbo') ||
+        txt.includes('Coins') ||
+        txt.includes('COINS')
       ) {
-        const row = el.closest('.turbo-box, .hud-turbo, div, li, p, tr') || el;
+        const row = el.closest('.turbo-box, .hud-turbo, .coin-box, div, li, p, tr') || el;
         row.style.display = 'none';
       }
     }
@@ -1014,6 +981,268 @@ function bindDualPress(el, handler) {
 
   el.addEventListener('pointerdown', trigger, { passive: false });
   el.addEventListener('click', trigger);
+}
+
+function updateOnlinePlayerCountDisplay() {
+  const countEls = document.querySelectorAll('#online-player-count, .online-player-count');
+  countEls.forEach(el => {
+    el.textContent = `${onlinePlayersCount} Online`;
+  });
+}
+
+function updateAutoGasButtonVisual() {
+  const gasBtn = document.getElementById('touch-gas');
+  if (!gasBtn) return;
+  gasBtn.classList.toggle('is-pressed', autoGasActive);
+  gasBtn.dataset.autoGas = autoGasActive ? '1' : '0';
+  if (!gasBtn.dataset.origLabel) {
+    gasBtn.dataset.origLabel = (gasBtn.textContent || 'GAS').trim();
+  }
+  if (autoGasActive) {
+    gasBtn.setAttribute('aria-pressed', 'true');
+    gasBtn.style.outline = '2px solid #4ade80';
+  } else {
+    gasBtn.setAttribute('aria-pressed', 'false');
+    gasBtn.style.outline = '';
+  }
+}
+
+async function toggleOpenMic() {
+  if (!openMicEnabled) {
+    try {
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        micStreamRef = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      }
+      openMicEnabled = true;
+    } catch (_) {
+      openMicEnabled = true;
+    }
+  } else {
+    if (micStreamRef) {
+      micStreamRef.getTracks().forEach(track => track.stop());
+      micStreamRef = null;
+    }
+    openMicEnabled = false;
+  }
+
+  if (!isBotSession) {
+    socket.emit('micStatus', { enabled: openMicEnabled, name: getActiveRacerName() });
+  }
+  updateMicButtonVisual();
+}
+
+function updateMicButtonVisual() {
+  const btn = document.getElementById('btn-open-mic');
+  if (!btn) return;
+  btn.textContent = openMicEnabled ? '🎤 Open Mic: ON' : '🎤 Open Mic: OFF';
+  btn.style.background = openMicEnabled ? '#16a34a' : '#334155';
+  btn.style.color = '#ffffff';
+}
+
+function joinRoomByCodeDirect(rawCode) {
+  const code = String(rawCode || '').trim().toUpperCase();
+  if (!code) return;
+  setPlayMode('online');
+  const input = document.getElementById('room-code-input');
+  if (input) input.value = code;
+  ensureAudioContext();
+  socket.emit('joinRoom', { roomCode: code, playerData: getPlayerPayload() });
+}
+
+function extractInviteCodeFromText(text) {
+  const match = String(text || '').match(/\b([A-Z0-9]{4,10})\b/i);
+  if (!match) return null;
+  const candidate = match[1].toUpperCase();
+  if (candidate === 'ONLINE' || candidate === 'ROOM' || candidate === 'CODE' || candidate === 'JOIN') {
+    return null;
+  }
+  return candidate;
+}
+
+function renderWorldChatMessages() {
+  const listEl = document.getElementById('world-chat-messages');
+  if (!listEl) return;
+  listEl.innerHTML = '';
+
+  worldChatMessages.forEach(msg => {
+    const row = document.createElement('div');
+    row.style.cssText = `
+      padding: 6px 8px;
+      margin-bottom: 6px;
+      border-radius: 7px;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid #334155;
+      font-size: 11.5px;
+      color: #f8fafc;
+      word-break: break-word;
+    `;
+
+    const sender = document.createElement('span');
+    sender.style.cssText = 'font-weight:800; color:#38bdf8; margin-right:6px;';
+    sender.textContent = `${msg.sender}:`;
+
+    const body = document.createElement('span');
+    body.textContent = msg.text;
+
+    row.appendChild(sender);
+    row.appendChild(body);
+
+    const inviteCode = msg.inviteCode || extractInviteCodeFromText(msg.text);
+    if (inviteCode) {
+      const joinBtn = document.createElement('button');
+      joinBtn.type = 'button';
+      joinBtn.textContent = `JOIN MY GAME (${inviteCode})`;
+      joinBtn.style.cssText = `
+        display: inline-block;
+        margin-top: 5px;
+        padding: 4px 8px;
+        border-radius: 6px;
+        border: none;
+        background: #16a34a;
+        color: #ffffff;
+        font-weight: 800;
+        font-size: 11px;
+        cursor: pointer;
+        touch-action: manipulation;
+      `;
+      joinBtn.addEventListener('click', () => {
+        joinRoomByCodeDirect(inviteCode);
+      });
+      row.appendChild(document.createElement('br'));
+      row.appendChild(joinBtn);
+    }
+
+    listEl.appendChild(row);
+  });
+
+  listEl.scrollTop = listEl.scrollHeight;
+}
+
+function pushWorldChatMessage(sender, text, inviteCode = null) {
+  const cleanText = String(text || '').trim();
+  if (!cleanText) return;
+  worldChatMessages.push({
+    sender: String(sender || 'Racer').trim() || 'Racer',
+    text: cleanText,
+    inviteCode: inviteCode || extractInviteCodeFromText(cleanText)
+  });
+  if (worldChatMessages.length > 50) {
+    worldChatMessages.shift();
+  }
+  renderWorldChatMessages();
+}
+
+function sendWorldChatMessage() {
+  const input = document.getElementById('world-chat-input');
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text) return;
+
+  const senderName = getActiveRacerName();
+  const detectedCode = extractInviteCodeFromText(text);
+  pushWorldChatMessage(senderName, text, detectedCode);
+
+  socket.emit('worldChat', {
+    sender: senderName,
+    text,
+    inviteCode: detectedCode
+  });
+
+  input.value = '';
+}
+
+function ensureChatAndMicUI() {
+  const homeScreen = document.getElementById('homepage-screen');
+  if (homeScreen && !document.getElementById('lobby-social-bar')) {
+    const bar = document.createElement('div');
+    bar.id = 'lobby-social-bar';
+    bar.style.cssText = `
+      position: relative;
+      z-index: 25;
+      margin: 10px auto;
+      max-width: 540px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1.5px solid #38bdf8;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      touch-action: manipulation;
+    `;
+    bar.innerHTML = `
+      <span id="online-player-count" style="font-size:12.5px; font-weight:800; color:#4ade80;">1 Online</span>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button id="btn-open-mic" type="button" style="padding:7px 11px; border-radius:8px; border:none; background:#334155; color:#fff; font-weight:800; font-size:12px; cursor:pointer; touch-action:manipulation;">🎤 Open Mic: OFF</button>
+        <button id="btn-open-chat" type="button" style="padding:7px 11px; border-radius:8px; border:none; background:#0284c7; color:#fff; font-weight:800; font-size:12px; cursor:pointer; touch-action:manipulation;">💬 Chat &amp; Invites</button>
+      </div>
+    `;
+    homeScreen.insertBefore(bar, homeScreen.firstChild);
+
+    bindDualPress(document.getElementById('btn-open-mic'), () => {
+      toggleOpenMic();
+    });
+
+    bindDualPress(document.getElementById('btn-open-chat'), () => {
+      const drawer = document.getElementById('world-chat-drawer');
+      if (!drawer) return;
+      drawer.style.display = drawer.style.display === 'none' ? 'block' : 'none';
+    });
+  }
+
+  if (!document.getElementById('world-chat-drawer')) {
+    const drawer = document.createElement('div');
+    drawer.id = 'world-chat-drawer';
+    drawer.style.cssText = `
+      display: none;
+      position: fixed;
+      bottom: 16px;
+      left: 16px;
+      width: 280px;
+      max-width: calc(100vw - 32px);
+      z-index: 98;
+      background: rgba(15, 23, 42, 0.97);
+      border: 2px solid #38bdf8;
+      border-radius: 12px;
+      padding: 10px;
+      color: #f8fafc;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+      touch-action: manipulation;
+    `;
+    drawer.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <span style="font-size:12px; font-weight:800; color:#38bdf8;">💬 World Chat &amp; Room Codes</span>
+        <button id="btn-close-chat" type="button" style="border:none; background:#334155; color:#fff; border-radius:6px; padding:2px 7px; font-weight:800; cursor:pointer; touch-action:manipulation;">✕</button>
+      </div>
+      <div id="world-chat-messages" style="height:145px; overflow-y:auto; margin-bottom:8px; padding-right:2px;"></div>
+      <div style="display:flex; gap:6px;">
+        <input id="world-chat-input" type="text" placeholder="Chat or paste room code..." style="flex:1; padding:7px 9px; border-radius:8px; border:1px solid #475569; background:#0f172a; color:#fff; font-size:12px;" />
+        <button id="btn-send-chat" type="button" style="padding:7px 11px; border-radius:8px; border:none; background:#16a34a; color:#fff; font-weight:800; font-size:12px; cursor:pointer; touch-action:manipulation;">Send</button>
+      </div>
+    `;
+    document.body.appendChild(drawer);
+
+    bindDualPress(document.getElementById('btn-close-chat'), () => {
+      drawer.style.display = 'none';
+    });
+
+    bindDualPress(document.getElementById('btn-send-chat'), () => {
+      sendWorldChatMessage();
+    });
+
+    document.getElementById('world-chat-input')?.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        sendWorldChatMessage();
+      }
+    });
+  }
+
+  updateOnlinePlayerCountDisplay();
+  updateMicButtonVisual();
+  renderWorldChatMessages();
 }
 
 function updateModeRoomsUI() {
@@ -1048,7 +1277,7 @@ function updateModeRoomsUI() {
 
   const botsList = document.getElementById('bots-player-list');
   if (botsList) {
-    const pName = (document.getElementById('racer-name-input')?.value || playerProfile.name || 'Racer').trim();
+    const pName = getActiveRacerName();
     botsList.innerHTML = `
       <li><span>🏎️ ${pName} (Host)</span><span style="color:#4ade80">READY</span></li>
       <li><span>🤖 BOT Viper</span><span style="color:#38bdf8">AI BOT</span></li>
@@ -1084,7 +1313,6 @@ function startBotRoomRace() {
         skin: payload.skin,
         livery: payload.livery,
         parts: payload.parts,
-        skill: payload.skill,
         ready: true
       }
     }
@@ -1101,9 +1329,9 @@ function ensureDawnCynelAndMenuUI() {
     const card = document.createElement('div');
     card.id = 'dawn-cynel-info-card';
     card.style.cssText = `
-      margin: 14px auto;
-      max-width: 520px;
-      padding: 12px 16px;
+      margin: 12px auto;
+      max-width: 540px;
+      padding: 11px 15px;
       border-radius: 12px;
       background: rgba(15, 23, 42, 0.88);
       border: 1.5px solid #38bdf8;
@@ -1112,11 +1340,11 @@ function ensureDawnCynelAndMenuUI() {
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
     `;
     card.innerHTML = `
-      <div style="font-weight: 800; font-size: 15px; color: #38bdf8; margin-bottom: 4px;">
+      <div style="font-weight: 800; font-size: 14.5px; color: #38bdf8; margin-bottom: 3px;">
         🏎️ Dawn Cynel Crazy Kart — Bots &amp; Online Rooms
       </div>
-      <div style="font-size: 12.5px; color: #e2e8f0; line-height: 1.45;">
-        Choose <strong>Play with Bots</strong> for a solo bot room or <strong>Play Online</strong> for an invited multiplayer room with no bots.
+      <div style="font-size: 12px; color: #e2e8f0; line-height: 1.4;">
+        Set your name, customize parts and paint for free, and choose <strong>Play with Bots</strong> or <strong>Play Online</strong>.
       </div>
     `;
     homeScreen.appendChild(card);
@@ -1128,30 +1356,44 @@ function ensureDawnCynelAndMenuUI() {
     wrapper.id = 'hamburger-menu-wrapper';
     wrapper.style.cssText = `
       position: fixed;
-      top: 14px;
-      right: 16px;
+      top: 12px;
+      right: 14px;
       z-index: 95;
       touch-action: manipulation;
     `;
 
     wrapper.innerHTML = `
-      <button id="btn-hamburger-toggle" type="button" style="
-        background: rgba(15, 23, 42, 0.92);
-        color: #f8fafc;
-        border: 2px solid #38bdf8;
-        border-radius: 10px;
-        padding: 8px 13px;
-        font-size: 15px;
-        font-weight: 800;
-        cursor: pointer;
-        box-shadow: 0 4px 14px rgba(0,0,0,0.4);
-        touch-action: manipulation;
-      ">☰ Menu</button>
+      <div style="display:flex; gap:6px; justify-content:flex-end;">
+        <button id="btn-race-chat-toggle" type="button" style="
+          background: rgba(2, 132, 199, 0.94);
+          color: #ffffff;
+          border: 2px solid #7dd3fc;
+          border-radius: 10px;
+          padding: 7px 11px;
+          font-size: 13px;
+          font-weight: 800;
+          cursor: pointer;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+          touch-action: manipulation;
+        ">💬 Chat</button>
+        <button id="btn-hamburger-toggle" type="button" style="
+          background: rgba(15, 23, 42, 0.94);
+          color: #f8fafc;
+          border: 2px solid #38bdf8;
+          border-radius: 10px;
+          padding: 7px 12px;
+          font-size: 14px;
+          font-weight: 800;
+          cursor: pointer;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+          touch-action: manipulation;
+        ">☰ Menu</button>
+      </div>
       <div id="hamburger-menu-drawer" style="
         display: none;
         margin-top: 8px;
-        width: 248px;
-        background: rgba(15, 23, 42, 0.96);
+        width: 244px;
+        background: rgba(15, 23, 42, 0.97);
         border: 2px solid #38bdf8;
         border-radius: 12px;
         padding: 12px;
@@ -1172,6 +1414,20 @@ function ensureDawnCynelAndMenuUI() {
         </div>
         <input id="menu-brightness-slider" type="range" min="0.55" max="1.45" step="0.05" value="1.0" style="width:100%; margin-bottom: 10px; cursor:pointer;" />
 
+        <button id="btn-menu-mic-toggle" type="button" style="
+          width: 100%;
+          padding: 8px 10px;
+          margin-bottom: 8px;
+          border-radius: 8px;
+          border: 1px solid #38bdf8;
+          background: #1e293b;
+          color: #e0f2fe;
+          font-weight: 800;
+          font-size: 12px;
+          cursor: pointer;
+          touch-action: manipulation;
+        ">🎤 Open Mic: OFF</button>
+
         <button id="btn-menu-cam-toggle" type="button" style="
           width: 100%;
           padding: 8px 10px;
@@ -1181,7 +1437,7 @@ function ensureDawnCynelAndMenuUI() {
           background: #1e293b;
           color: #e0f2fe;
           font-weight: 800;
-          font-size: 12.5px;
+          font-size: 12px;
           cursor: pointer;
           touch-action: manipulation;
         ">🎥 Camera View (Key: C)</button>
@@ -1202,6 +1458,12 @@ function ensureDawnCynelAndMenuUI() {
     `;
 
     raceScreen.appendChild(wrapper);
+
+    bindDualPress(document.getElementById('btn-race-chat-toggle'), () => {
+      const chatDrawer = document.getElementById('world-chat-drawer');
+      if (!chatDrawer) return;
+      chatDrawer.style.display = chatDrawer.style.display === 'none' ? 'block' : 'none';
+    });
 
     const toggleBtn = document.getElementById('btn-hamburger-toggle');
     const drawer = document.getElementById('hamburger-menu-drawer');
@@ -1233,6 +1495,12 @@ function ensureDawnCynelAndMenuUI() {
       applyVisualAndAudioSettings();
     });
 
+    bindDualPress(document.getElementById('btn-menu-mic-toggle'), async () => {
+      await toggleOpenMic();
+      const mBtn = document.getElementById('btn-menu-mic-toggle');
+      if (mBtn) mBtn.textContent = openMicEnabled ? '🎤 Open Mic: ON' : '🎤 Open Mic: OFF';
+    });
+
     bindDualPress(document.getElementById('btn-menu-cam-toggle'), () => {
       cameraMode = (cameraMode + 1) % 3;
     });
@@ -1249,6 +1517,8 @@ function ensureDawnCynelAndMenuUI() {
 function leaveRaceToHomepageCleanly() {
   raceActive = false;
   kartDestroyed = false;
+  autoGasActive = false;
+  updateAutoGasButtonVisual();
   impactCamObj = null;
   impactCamWaitingForHit = false;
   impactCamMaxTimer = 0;
@@ -1303,16 +1573,18 @@ function syncMapSelectOptions() {
 
 let playerProfile = {
   name: 'Racer',
-  coins: 1200,
   equippedSkin: 'red',
-  unlockedSkins: ['red'],
   equippedLivery: 'classic',
-  unlockedLiveries: ['classic'],
-  equippedParts: ['gt_wing_pro'],
-  unlockedParts: ['gt_wing_pro'],
-  equippedSkill: 'missile',
-  unlockedSkills: ['missile']
+  equippedParts: ['gt_wing_pro']
 };
+
+function getActiveRacerName() {
+  const inputVal = document.getElementById('racer-name-input')?.value?.trim();
+  if (inputVal) {
+    playerProfile.name = inputVal;
+  }
+  return (playerProfile.name || 'Racer').trim() || 'Racer';
+}
 
 function loadProfile() {
   try {
@@ -1320,21 +1592,12 @@ function loadProfile() {
     if (!raw) return;
     const parsed = JSON.parse(raw);
     playerProfile = {
-      ...playerProfile,
-      ...parsed,
-      unlockedSkins: Array.isArray(parsed.unlockedSkins) && parsed.unlockedSkins.length
-        ? parsed.unlockedSkins
-        : ['red'],
-      unlockedLiveries: Array.isArray(parsed.unlockedLiveries) && parsed.unlockedLiveries.length
-        ? parsed.unlockedLiveries
-        : ['classic'],
-      equippedParts: Array.isArray(parsed.equippedParts) ? parsed.equippedParts : ['gt_wing_pro'],
-      unlockedParts: Array.isArray(parsed.unlockedParts) && parsed.unlockedParts.length
-        ? parsed.unlockedParts
-        : ['gt_wing_pro'],
-      unlockedSkills: Array.isArray(parsed.unlockedSkills) && parsed.unlockedSkills.length
-        ? parsed.unlockedSkills
-        : ['missile']
+      name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim() : 'Racer',
+      equippedSkin: KART_SKINS[parsed.equippedSkin] ? parsed.equippedSkin : 'red',
+      equippedLivery: LIVERY_DESIGNS[parsed.equippedLivery] ? parsed.equippedLivery : 'classic',
+      equippedParts: Array.isArray(parsed.equippedParts)
+        ? parsed.equippedParts.filter(k => CAR_CUSTOM_PARTS[k])
+        : ['gt_wing_pro']
     };
   } catch (err) {
     console.warn('Could not load saved profile:', err);
@@ -1359,40 +1622,30 @@ function ensureSkillAndPaintShopUI() {
     document.getElementById('shop-screen') ||
     homeScreen;
 
-  const tabButtons = Array.from(document.querySelectorAll('.shop-tab-btn, [data-tab]'));
-  tabButtons.forEach((btn, idx) => {
-    if (idx === 0) {
-      btn.textContent = '⚔️ Skill Shop';
-      btn.setAttribute('data-shop-mode', 'skills');
-    } else if (idx === 1) {
-      btn.textContent = '🔧 Part Shop (20)';
-      btn.setAttribute('data-shop-mode', 'parts');
-    } else if (idx === 2) {
-      btn.textContent = '🎨 Paint Shop';
-      btn.setAttribute('data-shop-mode', 'paint');
-    } else {
+  // Hide any legacy skill shop tab/panel
+  document.querySelectorAll('.shop-tab-btn, [data-tab]').forEach((btn, idx) => {
+    const labelTxt = (btn.textContent || '').toLowerCase();
+    if (labelTxt.includes('skill') || idx >= 2) {
       btn.style.display = 'none';
+    } else if (idx === 0) {
+      btn.textContent = '🔧 Part Shop (Free)';
+      btn.setAttribute('data-shop-mode', 'parts');
+    } else if (idx === 1) {
+      btn.textContent = '🎨 Paint Shop (Free)';
+      btn.setAttribute('data-shop-mode', 'paint');
     }
   });
 
-  document.querySelectorAll('[data-upgrade], [data-item], .upgrade-item, .start-item').forEach(el => {
+  document.querySelectorAll('#skill-shop, .skill-shop, [data-skill-shop], [data-upgrade], [data-item], .upgrade-item, .start-item').forEach(el => {
     const row = el.closest('.shop-item, .upgrade-row, li, button') || el;
     row.style.display = 'none';
   });
-
-  let skillBox = document.getElementById('custom-skill-shop-list');
-  if (!skillBox) {
-    skillBox = document.createElement('div');
-    skillBox.id = 'custom-skill-shop-list';
-    skillBox.style.cssText = 'position:relative; z-index:6; margin-top: 10px; display: grid; gap: 8px;';
-    shopRoot.appendChild(skillBox);
-  }
 
   let partBox = document.getElementById('custom-part-shop-list');
   if (!partBox) {
     partBox = document.createElement('div');
     partBox.id = 'custom-part-shop-list';
-    partBox.style.cssText = 'position:relative; z-index:6; margin-top: 10px; display: none; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px;';
+    partBox.style.cssText = 'position:relative; z-index:6; margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 8px;';
     shopRoot.appendChild(partBox);
   }
 
@@ -1405,7 +1658,6 @@ function ensureSkillAndPaintShopUI() {
   }
 
   const switchMode = mode => {
-    skillBox.style.display = mode === 'skills' ? 'grid' : 'none';
     partBox.style.display = mode === 'parts' ? 'grid' : 'none';
     paintBox.style.display = mode === 'paint' ? 'flex' : 'none';
     document.querySelectorAll('[data-shop-mode]').forEach(b => {
@@ -1413,9 +1665,6 @@ function ensureSkillAndPaintShopUI() {
     });
   };
 
-  document.querySelectorAll('[data-shop-mode="skills"]').forEach(b => {
-    b.onclick = () => switchMode('skills');
-  });
   document.querySelectorAll('[data-shop-mode="parts"]').forEach(b => {
     b.onclick = () => switchMode('parts');
   });
@@ -1423,76 +1672,9 @@ function ensureSkillAndPaintShopUI() {
     b.onclick = () => switchMode('paint');
   });
 
-  skillBox.innerHTML = '';
-  Object.entries(SKILL_SHOP_ITEMS).forEach(([key, info]) => {
-    const owned = playerProfile.unlockedSkills.includes(key);
-    const equipped = playerProfile.equippedSkill === key;
-    const cost = SKILL_COSTS[key] || 120;
-
-    const card = document.createElement('div');
-    card.style.cssText = `
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      padding: 9px 12px;
-      border-radius: 10px;
-      background: rgba(15, 23, 42, 0.85);
-      border: 1px solid ${equipped ? '#facc15' : '#334155'};
-    `;
-
-    const textWrap = document.createElement('div');
-    textWrap.innerHTML = `
-      <div style="font-weight: 800; font-size: 13.5px; color: #f8fafc;">${info.icon} ${info.name}</div>
-      <div style="font-size: 11.5px; color: #94a3b8;">${info.desc}</div>
-    `;
-
-    const actionBtn = document.createElement('button');
-    actionBtn.type = 'button';
-    actionBtn.style.cssText = `
-      padding: 7px 11px;
-      border-radius: 8px;
-      border: none;
-      font-weight: 800;
-      font-size: 12px;
-      cursor: pointer;
-      background: ${equipped ? '#16a34a' : owned ? '#0284c7' : '#f59e0b'};
-      color: ${equipped || owned ? '#ffffff' : '#0f172a'};
-    `;
-
-    if (equipped) {
-      actionBtn.textContent = 'EQUIPPED';
-    } else if (owned) {
-      actionBtn.textContent = 'EQUIP';
-    } else {
-      actionBtn.textContent = `Buy (${cost})`;
-    }
-
-    actionBtn.addEventListener('click', () => {
-      if (playerProfile.unlockedSkills.includes(key)) {
-        playerProfile.equippedSkill = key;
-        saveProfile();
-        updateShopUI();
-        return;
-      }
-      if (playerProfile.coins < cost) return;
-      playerProfile.coins -= cost;
-      playerProfile.unlockedSkills.push(key);
-      playerProfile.equippedSkill = key;
-      saveProfile();
-      updateShopUI();
-    });
-
-    card.appendChild(textWrap);
-    card.appendChild(actionBtn);
-    skillBox.appendChild(card);
-  });
-
   partBox.innerHTML = '';
   Object.entries(CAR_CUSTOM_PARTS).forEach(([key, part]) => {
-    const owned = playerProfile.unlockedParts.includes(key);
     const active = playerProfile.equippedParts.includes(key);
-    const cost = part.cost || 100;
 
     const pCard = document.createElement('div');
     pCard.style.cssText = `
@@ -1509,40 +1691,28 @@ function ensureSkillAndPaintShopUI() {
     pCard.innerHTML = `
       <div>
         <div style="font-weight:800; font-size:12.5px; color:#f8fafc;">${part.name}</div>
-        <div style="font-size:10.5px; color:#94a3b8;">Slot: ${part.slot.toUpperCase()}</div>
+        <div style="font-size:10.5px; color:#94a3b8;">Slot: ${part.slot.toUpperCase()} • FREE</div>
       </div>
     `;
 
     const pBtn = document.createElement('button');
     pBtn.type = 'button';
     pBtn.style.cssText = `
-      padding: 6px 9px;
+      padding: 6px 10px;
       border-radius: 7px;
       border: none;
       font-weight: 800;
       font-size: 11px;
       cursor: pointer;
-      background: ${active ? '#16a34a' : owned ? '#0284c7' : '#f59e0b'};
-      color: ${active || owned ? '#ffffff' : '#0f172a'};
+      background: ${active ? '#16a34a' : '#0284c7'};
+      color: #ffffff;
     `;
-    pBtn.textContent = active ? 'ON' : owned ? 'ADD' : `Buy (${cost})`;
+    pBtn.textContent = active ? 'ON (FREE)' : 'EQUIP FREE';
 
     pBtn.addEventListener('click', () => {
-      if (playerProfile.unlockedParts.includes(key)) {
-        if (playerProfile.equippedParts.includes(key)) {
-          playerProfile.equippedParts = playerProfile.equippedParts.filter(item => item !== key);
-        } else {
-          playerProfile.equippedParts.push(key);
-        }
-        saveProfile();
-        updateShopUI();
-        updatePreviewKartColor();
-        return;
-      }
-      if (playerProfile.coins < cost) return;
-      playerProfile.coins -= cost;
-      playerProfile.unlockedParts.push(key);
-      if (!playerProfile.equippedParts.includes(key)) {
+      if (playerProfile.equippedParts.includes(key)) {
+        playerProfile.equippedParts = playerProfile.equippedParts.filter(item => item !== key);
+      } else {
         playerProfile.equippedParts.push(key);
       }
       saveProfile();
@@ -1556,24 +1726,12 @@ function ensureSkillAndPaintShopUI() {
 
   paintBox.innerHTML = '';
   Object.entries(LIVERY_DESIGNS).forEach(([key, cfg]) => {
-    const owned = playerProfile.unlockedLiveries.includes(key);
     const active = playerProfile.equippedLivery === key;
-    const cost = LIVERY_COSTS[key] || 0;
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.style.cssText = 'padding: 7px 11px; border-radius: 8px; border: 1px solid #38bdf8; background: #1e293b; color: #f8fafc; font-weight: 700; cursor: pointer;';
-    btn.textContent = active ? `${cfg.name}: EQUIPPED` : owned ? `${cfg.name}: EQUIP` : `${cfg.name} (${cost})`;
+    btn.style.cssText = `padding: 7px 11px; border-radius: 8px; border: 1px solid ${active ? '#4ade80' : '#38bdf8'}; background: ${active ? '#14532d' : '#1e293b'}; color: #f8fafc; font-weight: 700; cursor: pointer;`;
+    btn.textContent = active ? `${cfg.name} (ACTIVE)` : `${cfg.name} (FREE)`;
     btn.addEventListener('click', () => {
-      if (playerProfile.unlockedLiveries.includes(key)) {
-        playerProfile.equippedLivery = key;
-        saveProfile();
-        updateShopUI();
-        updatePreviewKartColor();
-        return;
-      }
-      if (playerProfile.coins < cost) return;
-      playerProfile.coins -= cost;
-      playerProfile.unlockedLiveries.push(key);
       playerProfile.equippedLivery = key;
       saveProfile();
       updateShopUI();
@@ -1587,9 +1745,6 @@ function updateShopUI() {
   ensureSkillAndPaintShopUI();
   hideRemovedBarsAndControls();
 
-  const coinEl = document.getElementById('hud-coins');
-  if (coinEl) coinEl.textContent = playerProfile.coins;
-
   const nameInput = document.getElementById('racer-name-input');
   if (nameInput && !nameInput.value) {
     nameInput.value = playerProfile.name;
@@ -1597,27 +1752,28 @@ function updateShopUI() {
 
   document.querySelectorAll('[data-skin]').forEach(btn => {
     const skinKey = btn.getAttribute('data-skin');
-    const owned = playerProfile.unlockedSkins.includes(skinKey);
     const active = playerProfile.equippedSkin === skinKey;
-    if (active) {
-      btn.textContent = 'EQUIPPED';
-    } else if (owned) {
-      btn.textContent = 'EQUIP';
-    } else {
-      btn.textContent = `Buy Color (${SKIN_COSTS[skinKey] || 120})`;
-    }
+    btn.textContent = active ? 'EQUIPPED (FREE)' : 'EQUIP FREE';
   });
 }
 
 loadProfile();
 syncMapSelectOptions();
+ensureChatAndMicUI();
 ensureDawnCynelAndMenuUI();
 
 const nameInputEl = document.getElementById('racer-name-input');
 if (nameInputEl) {
+  nameInputEl.value = playerProfile.name;
+  nameInputEl.addEventListener('input', e => {
+    playerProfile.name = e.target.value;
+    saveProfile();
+    updateModeRoomsUI();
+  });
   nameInputEl.addEventListener('change', e => {
     const trimmed = e.target.value.trim();
     playerProfile.name = trimmed || 'Racer';
+    e.target.value = playerProfile.name;
     saveProfile();
     updateModeRoomsUI();
   });
@@ -1627,19 +1783,6 @@ document.querySelectorAll('[data-skin]').forEach(btn => {
   btn.addEventListener('click', () => {
     const skinKey = btn.getAttribute('data-skin');
     if (!KART_SKINS[skinKey]) return;
-
-    if (playerProfile.unlockedSkins.includes(skinKey)) {
-      playerProfile.equippedSkin = skinKey;
-      saveProfile();
-      updateShopUI();
-      updatePreviewKartColor();
-      return;
-    }
-
-    const cost = SKIN_COSTS[skinKey] || 120;
-    if (playerProfile.coins < cost) return;
-    playerProfile.coins -= cost;
-    playerProfile.unlockedSkins.push(skinKey);
     playerProfile.equippedSkin = skinKey;
     saveProfile();
     updateShopUI();
@@ -2018,16 +2161,11 @@ let currentRoomCode = null;
 let myPlayerId = null;
 
 function getPlayerPayload() {
-  const nameVal = document.getElementById('racer-name-input')?.value?.trim();
-  if (nameVal) {
-    playerProfile.name = nameVal;
-  }
   return {
-    name: playerProfile.name,
+    name: getActiveRacerName(),
     skin: playerProfile.equippedSkin,
     livery: playerProfile.equippedLivery,
-    parts: playerProfile.equippedParts,
-    skill: playerProfile.equippedSkill
+    parts: playerProfile.equippedParts
   };
 }
 
@@ -2051,11 +2189,9 @@ bindDualPress(document.getElementById('btn-create-room'), () => {
 });
 
 bindDualPress(document.getElementById('btn-join-room'), () => {
-  setPlayMode('online');
-  ensureAudioContext();
   const code = document.getElementById('room-code-input')?.value?.trim().toUpperCase();
   if (!code) return;
-  socket.emit('joinRoom', { roomCode: code, playerData: getPlayerPayload() });
+  joinRoomByCodeDirect(code);
 });
 
 bindDualPress(document.getElementById('btn-copy-invite'), () => {
@@ -2065,9 +2201,10 @@ bindDualPress(document.getElementById('btn-copy-invite'), () => {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(inviteText).catch(() => {});
   }
+  pushWorldChatMessage(getActiveRacerName(), `Join my game! Room code: ${code}`, code);
   const statusEl = document.getElementById('invite-status-text');
   if (statusEl) {
-    statusEl.textContent = `Copied Code ${code} • Online Only • No Bots`;
+    statusEl.textContent = `Copied & Shared Code ${code} • Online Only • No Bots`;
   }
 });
 
@@ -2086,6 +2223,19 @@ bindDualPress(document.getElementById('btn-quit-no'), () => {
 
 bindDualPress(document.getElementById('btn-quit-yes'), () => {
   leaveRaceToHomepageCleanly();
+});
+
+socket.on('onlineCount', count => {
+  const n = Number(count);
+  if (!Number.isNaN(n) && n >= 0) {
+    onlinePlayersCount = n;
+    updateOnlinePlayerCountDisplay();
+  }
+});
+
+socket.on('worldChat', payload => {
+  if (!payload || !payload.text) return;
+  pushWorldChatMessage(payload.sender || 'Racer', payload.text, payload.inviteCode || null);
 });
 
 socket.on('roomError', msg => {
@@ -2115,8 +2265,13 @@ socket.on('roomUpdated', room => {
 function renderRoomPlayers(room) {
   const list = document.getElementById('room-player-list');
   if (!list || !room || !room.players) return;
+  const playerArr = Object.values(room.players);
+  if (playerArr.length > onlinePlayersCount) {
+    onlinePlayersCount = playerArr.length;
+    updateOnlinePlayerCountDisplay();
+  }
   list.innerHTML = '';
-  Object.values(room.players).forEach(p => {
+  playerArr.forEach(p => {
     const li = document.createElement('li');
     li.innerHTML = `
       <span>🏎️ ${p.name}</span>
@@ -2169,7 +2324,6 @@ let effectRings = [];
 let skidMarks = [];
 let raceActive = false;
 let raceTimeLeft = RACE_DURATION_SEC;
-let sessionCoinsEarned = 0;
 let raceFinishedSubmitted = false;
 let activeTheme = MAP_THEMES.space;
 let crashCooldown = 0;
@@ -2198,24 +2352,24 @@ let kartState = {
   shieldTimer: 0,
   lap: 1,
   passedHalfway: false,
-  finished: false,
-  rewarded: false
+  finished: false
 };
 
-const ALL_SKILLS = Object.keys(SKILL_SHOP_ITEMS);
+const ALL_SKILLS = Object.keys(SKILL_POOL_ITEMS);
 const CRITICAL_SKILLS = new Set(['meteor', 'cluster', 'missile', 'plasma', 'lightning_bolt', 'bouncing_ball']);
-const SKILL_META = SKILL_SHOP_ITEMS;
+const SKILL_META = SKILL_POOL_ITEMS;
 
 function ensureSideMirrorAndImpactCamUI() {
   const raceScreen = document.getElementById('race-screen');
   if (!raceScreen) return;
 
+  // Same size (152px x 88px) and clean non-overlapping positions
   if (!document.getElementById('left-rear-mirror')) {
     const mirrorBox = document.createElement('div');
     mirrorBox.id = 'left-rear-mirror';
     mirrorBox.style.cssText = `
       position: fixed;
-      top: 66px;
+      top: 76px;
       left: 14px;
       width: 152px;
       height: 88px;
@@ -2233,17 +2387,17 @@ function ensureSideMirrorAndImpactCamUI() {
       position: absolute;
       top: 4px;
       left: 6px;
-      font-size: 9.5px;
+      font-size: 9px;
       font-weight: 800;
       color: #e0f2fe;
-      background: rgba(2, 6, 23, 0.75);
+      background: rgba(2, 6, 23, 0.78);
       padding: 1px 5px;
       border-radius: 4px;
       z-index: 2;
     `;
     const canvasHost = document.createElement('div');
     canvasHost.id = 'left-rear-mirror-canvas';
-    canvasHost.style.cssText = 'width:100%;height:100%;';
+    canvasHost.style.cssText = 'width:152px;height:88px;';
     mirrorBox.appendChild(label);
     mirrorBox.appendChild(canvasHost);
     raceScreen.appendChild(mirrorBox);
@@ -2255,36 +2409,36 @@ function ensureSideMirrorAndImpactCamUI() {
     impactBox.className = 'hidden';
     impactBox.style.cssText = `
       position: fixed;
-      bottom: 84px;
-      right: 16px;
-      width: 214px;
-      height: 124px;
+      top: 174px;
+      left: 14px;
+      width: 152px;
+      height: 88px;
       border: 2px solid #facc15;
-      border-radius: 12px;
+      border-radius: 11px;
       overflow: hidden;
       background: rgba(15, 23, 42, 0.92);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
-      z-index: 36;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+      z-index: 34;
       pointer-events: none;
     `;
     const tag = document.createElement('div');
     tag.id = 'skill-impact-label';
-    tag.textContent = '🎯 TRACKING TARGET';
+    tag.textContent = '🎯 SKILL CAM';
     tag.style.cssText = `
       position: absolute;
-      top: 5px;
-      left: 7px;
-      font-size: 9.5px;
+      top: 4px;
+      left: 6px;
+      font-size: 9px;
       font-weight: 800;
       color: #fef08a;
       background: rgba(127, 29, 29, 0.88);
-      padding: 2px 6px;
+      padding: 1px 5px;
       border-radius: 4px;
       z-index: 2;
     `;
     const host = document.createElement('div');
     host.id = 'skill-impact-cam-canvas';
-    host.style.cssText = 'width:100%;height:100%;';
+    host.style.cssText = 'width:152px;height:88px;';
     impactBox.appendChild(tag);
     impactBox.appendChild(host);
     raceScreen.appendChild(impactBox);
@@ -2302,9 +2456,9 @@ function ensureSideMirrorAndImpactCamUI() {
   const impactHost = document.getElementById('skill-impact-cam-canvas');
   if (impactHost && typeof THREE !== 'undefined') {
     impactHost.innerHTML = '';
-    impactCamera = new THREE.PerspectiveCamera(60, 214 / 124, 0.2, 700);
+    impactCamera = new THREE.PerspectiveCamera(65, 152 / 88, 0.2, 700);
     impactRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    impactRenderer.setSize(214, 124);
+    impactRenderer.setSize(152, 88);
     impactHost.appendChild(impactRenderer.domElement);
   }
 }
@@ -2443,6 +2597,11 @@ function damageBotWithSkill(bot, dmg, isCritical = false) {
 }
 
 function updateHpHUD() {
+  const hpFill = document.getElementById('hud-hp-bar');
+  const hpText = document.getElementById('hud-hp-val');
+  const pct = Math.max(0, Math.min(100, Math.round((kartState.hp / kartState.maxHp) * 100)));
+  if (hpFill) hpFill.style.width = `${pct}%`;
+  if (hpText) hpText.textContent = `${pct}%`;
   hideRemovedBarsAndControls();
 }
 
@@ -2486,6 +2645,8 @@ function reviveKartWithAngel() {
 function destroyKartBoom() {
   if (!raceActive || kartDestroyed || !myKart) return;
   kartDestroyed = true;
+  autoGasActive = false;
+  updateAutoGasButtonVisual();
   kartState.hp = 0;
   kartState.speed = 0;
   kartState.vx = 0;
@@ -2603,7 +2764,29 @@ function initMobileTouchControls() {
   bindTouchControlHold(document.getElementById('joy-btn-left'), ['KeyA', 'ArrowLeft']);
   bindTouchControlHold(document.getElementById('joy-btn-right'), ['KeyD', 'ArrowRight']);
 
-  bindTouchControlHold(document.getElementById('touch-gas'), ['KeyW', 'ArrowUp']);
+  // Gas button toggles auto-run ON/OFF on tap/click
+  const gasBtn = document.getElementById('touch-gas');
+  if (gasBtn && gasBtn.dataset.gasToggleBound !== '1') {
+    gasBtn.dataset.gasToggleBound = '1';
+    gasBtn.style.touchAction = 'manipulation';
+    let lastGasTap = 0;
+    const toggleGas = e => {
+      if (e && e.cancelable) e.preventDefault();
+      const now = Date.now();
+      if (now - lastGasTap < 160) return;
+      lastGasTap = now;
+      ensureAudioContext();
+      if (!raceActive || kartDestroyed) {
+        autoGasActive = false;
+      } else {
+        autoGasActive = !autoGasActive;
+      }
+      updateAutoGasButtonVisual();
+    };
+    gasBtn.addEventListener('pointerdown', toggleGas, { passive: false });
+    gasBtn.addEventListener('click', toggleGas);
+  }
+
   bindTouchControlHold(document.getElementById('touch-brake'), ['KeyS', 'ArrowDown']);
   bindTouchControlHold(document.getElementById('touch-drift'), ['ShiftLeft', 'ShiftRight']);
 
@@ -3455,10 +3638,13 @@ function startRaceWorld(room) {
 
   isBotSession = room?.mode === 'bots' || playMode === 'bots';
   playMode = isBotSession ? 'bots' : 'online';
+  autoGasActive = false;
+  updateAutoGasButtonVisual();
   updateModeRoomsUI();
 
   ensureAudioContext();
   syncMapSelectOptions();
+  ensureChatAndMicUI();
   ensureDawnCynelAndMenuUI();
   initMobileTouchControls();
   applyVisualAndAudioSettings();
@@ -3513,14 +3699,12 @@ function startRaceWorld(room) {
   effectRings = [];
   skidMarks = [];
   raceTimeLeft = RACE_DURATION_SEC;
-  sessionCoinsEarned = 0;
   raceFinishedSubmitted = false;
   crashCooldown = 0;
   kartDestroyed = false;
   angelReviveAnimTimer = 0;
 
   document.getElementById('destroyed-revive-banner')?.classList.add('hidden');
-  document.getElementById('hud-session-coins').textContent = '0';
   document.getElementById('hud-lap').textContent = '1';
   document.getElementById('hud-timer').textContent = formatCountdownTime(raceTimeLeft);
   const statusEl = document.getElementById('hud-race-status');
@@ -3528,6 +3712,7 @@ function startRaceWorld(room) {
     statusEl.textContent = isBotSession ? 'PLAY WITH BOTS' : 'ONLINE RACE';
   }
   document.getElementById('results-modal')?.classList.add('hidden');
+  hideRemovedBarsAndControls();
 
   const playerEntries = Object.values(room.players);
   const mySlotIndex = isBotSession
@@ -3556,8 +3741,7 @@ function startRaceWorld(room) {
     shieldTimer: 0,
     lap: 1,
     passedHalfway: false,
-    finished: false,
-    rewarded: false
+    finished: false
   };
 
   updateHpHUD();
@@ -4074,6 +4258,8 @@ function finishRaceLocally() {
   kartState.finished = true;
   raceActive = false;
   kartDestroyed = false;
+  autoGasActive = false;
+  updateAutoGasButtonVisual();
   impactCamObj = null;
   impactCamWaitingForHit = false;
   impactCamMaxTimer = 0;
@@ -4093,7 +4279,7 @@ function finishRaceLocally() {
     const myT = getClosestTrackSample(myKart.position).t;
     const rank = 1 + aiRacers.filter(b => b.lap > kartState.lap || (b.lap === kartState.lap && b.t > myT)).length;
     const standings = [
-      { id: myPlayerId || 'me', name: playerProfile.name, rank },
+      { id: myPlayerId || 'me', name: getActiveRacerName(), rank },
       ...aiRacers.map((b, i) => ({ id: b.id, name: b.name, rank: i === 0 && rank === 1 ? 2 : i + 1 }))
     ].sort((a, b) => a.rank - b.rank).slice(0, 4).map((item, index) => ({ ...item, rank: index + 1 }));
 
@@ -4122,15 +4308,7 @@ function showResultsModal(standings) {
       .map(s => `<div>#${s.rank} — <strong>${s.name}</strong></div>`)
       .join('');
   }
-
-  const myResult = standings.find(s => s.id === (myPlayerId || 'me'));
-  if (myResult && !kartState.rewarded) {
-    kartState.rewarded = true;
-    const summaryEl = document.getElementById('coins-earned-summary');
-    if (summaryEl) {
-      summaryEl.textContent = `Finished #${myResult.rank} — Pure Skill Mode (No Win Rewards)`;
-    }
-  }
+  hideRemovedBarsAndControls();
 }
 
 socket.on('raceStandings', standings => {
@@ -4139,6 +4317,8 @@ socket.on('raceStandings', standings => {
 
 socket.on('returnToLobby', room => {
   raceActive = false;
+  autoGasActive = false;
+  updateAutoGasButtonVisual();
   updateEngineSound(0, false, false);
   document.getElementById('race-screen')?.classList.add('hidden');
   document.getElementById('homepage-screen')?.classList.remove('hidden');
@@ -4598,7 +4778,7 @@ function updateMyKart(dt) {
   myKart.userData.shieldMesh.visible = kartState.shieldTimer > 0;
 
   let throttleInput = 0;
-  if (keys['KeyW'] || keys['ArrowUp']) throttleInput = 1;
+  if (keys['KeyW'] || keys['ArrowUp'] || autoGasActive) throttleInput = 1;
   else if (keys['KeyS'] || keys['ArrowDown']) throttleInput = -1;
   if (isReversed) throttleInput *= -1;
 
@@ -4990,76 +5170,65 @@ function updateTrapsMissilesAndMeteors(dt) {
 
   for (let i = activeMissiles.length - 1; i >= 0; i--) {
     const m = activeMissiles[i];
-    m.userData.life -= dt;
+    const ud = m.userData;
+    ud.life -= dt;
 
-    let nearestTarget = m.userData.lockedTargetObj || null;
-    if (!nearestTarget) {
-      let minDist = 180;
-      if (!isBotSession) {
-        Object.entries(remoteKarts).forEach(([id, rk]) => {
-          if (id !== m.userData.attackerId) {
-            const d = m.position.distanceTo(rk.position);
-            if (d < minDist) {
-              minDist = d;
-              nearestTarget = rk;
-            }
-          }
-        });
-      }
-
-      aiRacers.forEach(bot => {
-        if (!bot.destroyed && bot.id !== m.userData.attackerId) {
-          const d = m.position.distanceTo(bot.mesh.position);
-          if (d < minDist) {
-            minDist = d;
-            nearestTarget = bot.mesh;
-            m.userData.lockedBotRef = bot;
-          }
+    let steerTarget = null;
+    if (ud.attackerId === myPlayerId) {
+      if (ud.lockedTargetObj && (!ud.lockedBotRef || !ud.lockedBotRef.destroyed)) {
+        steerTarget = ud.lockedTargetObj.position;
+      } else {
+        const nextOpp = getTargetableOpponent(360);
+        if (nextOpp) {
+          ud.lockedTargetObj = nextOpp.mesh;
+          ud.lockedBotRef = nextOpp.isBot ? nextOpp.botRef : null;
+          steerTarget = nextOpp.mesh.position;
         }
-      });
-
-      if (!nearestTarget && m.userData.attackerId !== myPlayerId) {
-        const dMe = m.position.distanceTo(myKart.position);
-        if (dMe < minDist) nearestTarget = myKart;
       }
     }
 
-    const roadFollowPt = getRoadPointAhead(m.position, 5);
-    const steerGoal = nearestTarget ? nearestTarget.position : roadFollowPt;
-    const desiredAngle = Math.atan2(steerGoal.x - m.position.x, steerGoal.z - m.position.z);
+    if (steerTarget) {
+      const desiredYaw = Math.atan2(steerTarget.x - m.position.x, steerTarget.z - m.position.z);
+      let diff = desiredYaw - ud.rotation;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      ud.rotation += THREE.MathUtils.clamp(diff, -8.5 * dt, 8.5 * dt);
+    } else {
+      const roadAhead = getRoadPointAhead(m.position, 5);
+      const roadYaw = Math.atan2(roadAhead.x - m.position.x, roadAhead.z - m.position.z);
+      let diff = roadYaw - ud.rotation;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      ud.rotation += THREE.MathUtils.clamp(diff, -5.0 * dt, 5.0 * dt);
+    }
 
-    let angleDiff = desiredAngle - m.userData.rotation;
-    while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
-    while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-    m.userData.rotation += angleDiff * Math.min(1, 10 * dt);
-
-    const targetY = nearestTarget ? nearestTarget.position.y + 1.0 : roadFollowPt.y + 1.1;
-    m.position.y = THREE.MathUtils.lerp(m.position.y, targetY, 0.35);
-
-    m.position.x += Math.sin(m.userData.rotation) * 98 * dt;
-    m.position.z += Math.cos(m.userData.rotation) * 98 * dt;
-    m.rotation.y = m.userData.rotation;
+    const mSpeed = 88;
+    m.rotation.y = ud.rotation;
+    m.position.x += Math.sin(ud.rotation) * mSpeed * dt;
+    m.position.z += Math.cos(ud.rotation) * mSpeed * dt;
+    const roadY = getClosestTrackSample(m.position).sample.point.y + 1.25;
+    m.position.y = THREE.MathUtils.lerp(m.position.y, roadY, 0.35);
 
     let hitSomething = false;
     for (const bot of aiRacers) {
-      if (!bot.destroyed && bot.id !== m.userData.attackerId && m.position.distanceTo(bot.mesh.position) < 5.2) {
-        const isCrit = CRITICAL_SKILLS.has(m.userData.skillKind);
-        const exploded = damageBotWithSkill(bot, isCrit ? 999 : 35, isCrit);
-        if (m.userData.attackerId === myPlayerId) {
-          notifySkillImpactConfirmed(exploded ? `💥 BOOM! ${bot.name} HIT!` : `🎯 HIT ${bot.name}!`, bot.mesh);
+      if (!bot.destroyed && bot.id !== ud.attackerId && m.position.distanceTo(bot.mesh.position) < 4.5) {
+        const isCrit = CRITICAL_SKILLS.has(ud.skillKind);
+        damageBotWithSkill(bot, isCrit ? 999 : 36, isCrit);
+        if (ud.attackerId === myPlayerId) {
+          notifySkillImpactConfirmed(`💥 CRIT HIT ${bot.name}!`, bot.mesh);
         }
         hitSomething = true;
         break;
       }
     }
 
-    if (!hitSomething && m.userData.attackerId !== myPlayerId && m.position.distanceTo(myKart.position) < 4.0) {
-      const kind = m.userData.skillKind || 'missile';
-      applySkillHitDamage(m.userData.attackerId, kind, CRITICAL_SKILLS.has(kind) ? 999 : 35);
+    if (!hitSomething && ud.attackerId !== myPlayerId && m.position.distanceTo(myKart.position) < 3.6) {
+      const isCrit = CRITICAL_SKILLS.has(ud.skillKind);
+      applySkillHitDamage(ud.attackerId, ud.skillKind || 'missile', isCrit ? 999 : 34);
       hitSomething = true;
     }
 
-    if (hitSomething || m.userData.life <= 0) {
+    if (hitSomething || ud.life <= 0) {
       scene.remove(m);
       activeMissiles.splice(i, 1);
     }
@@ -5067,80 +5236,69 @@ function updateTrapsMissilesAndMeteors(dt) {
 
   for (let i = activeMeteors.length - 1; i >= 0; i--) {
     const met = activeMeteors[i];
-    if (met.userData.lockedEnemyMesh) {
-      met.userData.targetX = met.userData.lockedEnemyMesh.position.x;
-      met.userData.targetZ = met.userData.lockedEnemyMesh.position.z;
-      met.userData.groundY = met.userData.lockedEnemyMesh.position.y;
+    const ud = met.userData;
+
+    if (ud.lockedEnemyMesh && (!ud.lockedBotRef || !ud.lockedBotRef.destroyed)) {
+      ud.targetX = ud.lockedEnemyMesh.position.x;
+      ud.targetZ = ud.lockedEnemyMesh.position.z;
+      ud.groundY = getClosestTrackSample({ x: ud.targetX, z: ud.targetZ }).sample.point.y;
     }
 
-    met.position.x = THREE.MathUtils.lerp(met.position.x, met.userData.targetX, 0.38);
-    met.position.z = THREE.MathUtils.lerp(met.position.z, met.userData.targetZ, 0.38);
-    met.position.y -= 62 * dt;
+    met.position.x = THREE.MathUtils.lerp(met.position.x, ud.targetX, Math.min(1, 14 * dt));
+    met.position.z = THREE.MathUtils.lerp(met.position.z, ud.targetZ, Math.min(1, 14 * dt));
+    met.position.y -= 78 * dt;
 
-    if (met.userData.coreMesh) {
-      met.userData.coreMesh.rotation.x += 9 * dt;
-      met.userData.coreMesh.rotation.y += 11 * dt;
-      met.userData.coreMesh.rotation.z += 7 * dt;
-    }
-    if (met.userData.innerFire && met.userData.outerFire) {
-      const flicker = 0.92 + Math.sin(performance.now() * 0.035 + i) * 0.16;
-      met.userData.innerFire.scale.setScalar(flicker);
-      met.userData.outerFire.scale.setScalar(2.0 - flicker);
+    if (ud.coreMesh) {
+      ud.coreMesh.rotation.x += 12 * dt;
+      ud.coreMesh.rotation.z += 9 * dt;
     }
 
-    met.userData.trailTimer = (met.userData.trailTimer || 0) + dt;
-    if (met.userData.trailTimer >= 0.03 && meteorFireParticles.length < 45) {
-      met.userData.trailTimer = 0;
-      const fireColors = [0xfef08a, 0xf97316, 0xef4444];
-      const ember = new THREE.Mesh(
-        new THREE.SphereGeometry(0.95 + Math.random() * 0.9, 6, 6),
-        new THREE.MeshBasicMaterial({
-          color: fireColors[Math.floor(Math.random() * fireColors.length)],
-          transparent: true,
-          opacity: 0.85
-        })
+    ud.trailTimer -= dt;
+    if (ud.trailTimer <= 0 && meteorFireParticles.length < 45) {
+      ud.trailTimer = 0.04;
+      const sparkMat = new THREE.MeshBasicMaterial({
+        color: Math.random() > 0.45 ? 0xf97316 : 0xfacc15,
+        transparent: true,
+        opacity: 0.85
+      });
+      const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), sparkMat);
+      spark.position.set(
+        met.position.x + (Math.random() - 0.5) * 3.2,
+        met.position.y + 2.5 + Math.random() * 2.5,
+        met.position.z + (Math.random() - 0.5) * 3.2
       );
-      ember.position.set(
-        met.position.x + (Math.random() - 0.5) * 2.4,
-        met.position.y + 1.5,
-        met.position.z + (Math.random() - 0.5) * 2.4
-      );
-      ember.userData = {
-        vx: (Math.random() - 0.5) * 6,
-        vy: 8 + Math.random() * 8,
-        vz: (Math.random() - 0.5) * 6,
-        life: 0.42,
-        maxLife: 0.42
+      spark.userData = {
+        vx: (Math.random() - 0.5) * 8,
+        vy: 6 + Math.random() * 7,
+        vz: (Math.random() - 0.5) * 8,
+        life: 0.35,
+        maxLife: 0.35
       };
-      scene.add(ember);
-      meteorFireParticles.push(ember);
+      scene.add(spark);
+      meteorFireParticles.push(spark);
     }
 
-    if (met.position.y <= (met.userData.groundY || 0) + 1.3) {
-      playSoundCue('boom');
-      spawnEffectRing(met.position.x, met.position.z, 0xf97316, 26, (met.userData.groundY || 0) + 0.25);
-      spawnEffectRing(met.position.x, met.position.z, 0xef4444, 18, (met.userData.groundY || 0) + 0.5);
-      spawnEffectRing(met.position.x, met.position.z, 0xfacc15, 12, (met.userData.groundY || 0) + 0.8);
+    if (met.position.y <= ud.groundY + 1.5) {
+      spawnEffectRing(ud.targetX, ud.targetZ, 0xef4444, 24, ud.groundY + 0.35);
+      spawnEffectRing(ud.targetX, ud.targetZ, 0xfacc15, 16, ud.groundY + 0.55);
 
-      let hitEnemyObj = null;
       aiRacers.forEach(bot => {
-        const d = Math.hypot(bot.mesh.position.x - met.position.x, bot.mesh.position.z - met.position.z);
-        if (d < 18 || bot === met.userData.lockedBotRef) {
-          damageBotWithSkill(bot, 999, true);
-          hitEnemyObj = bot.mesh;
-          if (met.userData.attackerId === myPlayerId) {
-            notifySkillImpactConfirmed(`☄️ BOOM! ${bot.name} HIT!`, bot.mesh);
+        if (!bot.destroyed) {
+          const dBot = Math.hypot(bot.mesh.position.x - ud.targetX, bot.mesh.position.z - ud.targetZ);
+          if (dBot < 16 || (ud.lockedBotRef && ud.lockedBotRef === bot)) {
+            damageBotWithSkill(bot, 999, true);
+            if (ud.attackerId === myPlayerId) {
+              notifySkillImpactConfirmed(`☄️ METEOR CRIT ${bot.name}!`, bot.mesh);
+            }
           }
         }
       });
 
-      if (!hitEnemyObj && met.userData.attackerId === myPlayerId) {
-        notifySkillImpactConfirmed('☄️ METEOR BOOM!', met);
-      }
-
-      if (met.userData.attackerId !== myPlayerId) {
-        const dMe = Math.hypot(myKart.position.x - met.position.x, myKart.position.z - met.position.z);
-        if (dMe < 14) applySkillHitDamage(met.userData.attackerId, 'meteor', 999);
+      if (ud.attackerId !== myPlayerId) {
+        const dMe = Math.hypot(myKart.position.x - ud.targetX, myKart.position.z - ud.targetZ);
+        if (dMe < 14) {
+          applySkillHitDamage(ud.attackerId, 'meteor', 999);
+        }
       }
 
       scene.remove(met);
@@ -5149,119 +5307,172 @@ function updateTrapsMissilesAndMeteors(dt) {
   }
 }
 
-let prevTrackT = 0.04;
 function checkLapProgress() {
   const closest = getClosestTrackSample(myKart.position);
   const t = closest.t;
 
-  if (prevTrackT < 0.5 && t >= 0.5) kartState.passedHalfway = true;
-  if (kartState.passedHalfway && prevTrackT > 0.85 && t < 0.15) {
+  if (t > 0.42 && t < 0.65) {
+    kartState.passedHalfway = true;
+  }
+
+  if (kartState.passedHalfway && t < 0.14) {
     kartState.passedHalfway = false;
     kartState.lap++;
     document.getElementById('hud-lap').textContent = String(Math.min(3, kartState.lap));
-    if (kartState.lap > 3 && !kartState.finished) {
+
+    if (kartState.lap > 3) {
       finishRaceLocally();
     }
   }
-  prevTrackT = t;
 }
 
 function drawMinimap() {
   const canvas = document.getElementById('minimap-canvas');
-  if (!canvas || !trackSamples.length) return;
+  if (!canvas || !trackSamples.length || !myKart) return;
   const ctx = canvas.getContext('2d');
   const w = canvas.width;
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  const scale = 0.125;
-  const cx = w * 0.5;
-  const cy = h * 0.5;
-
-  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  for (let i = 0; i < trackSamples.length; i += 8) {
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < trackSamples.length; i += 5) {
     const p = trackSamples[i].point;
-    const mx = cx + p.x * scale;
-    const my = cy + p.z * scale;
-    if (i === 0) ctx.moveTo(mx, my);
-    else ctx.lineTo(mx, my);
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.z < minZ) minZ = p.z;
+    if (p.z > maxZ) maxZ = p.z;
+  }
+
+  const pad = 16;
+  const spanX = Math.max(10, maxX - minX);
+  const spanZ = Math.max(10, maxZ - minZ);
+  const scale = Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanZ);
+  const offX = (w - spanX * scale) * 0.5 - minX * scale;
+  const offY = (h - spanZ * scale) * 0.5 - minZ * scale;
+
+  ctx.beginPath();
+  for (let i = 0; i < trackSamples.length; i += 6) {
+    const p = trackSamples[i].point;
+    const x = p.x * scale + offX;
+    const y = p.z * scale + offY;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
   }
   ctx.closePath();
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.72)';
+  ctx.lineWidth = 4;
   ctx.stroke();
 
   if (!isBotSession) {
-    ctx.fillStyle = '#38bdf8';
     Object.values(remoteKarts).forEach(rk => {
+      ctx.fillStyle = '#38bdf8';
       ctx.beginPath();
-      ctx.arc(cx + rk.position.x * scale, cy + rk.position.z * scale, 3.5, 0, Math.PI * 2);
+      ctx.arc(rk.position.x * scale + offX, rk.position.z * scale + offY, 3.5, 0, Math.PI * 2);
       ctx.fill();
     });
   }
 
-  ctx.fillStyle = '#f97316';
   aiRacers.forEach(bot => {
+    ctx.fillStyle = '#f97316';
     ctx.beginPath();
-    ctx.arc(cx + bot.mesh.position.x * scale, cy + bot.mesh.position.z * scale, 3.2, 0, Math.PI * 2);
+    ctx.arc(bot.mesh.position.x * scale + offX, bot.mesh.position.z * scale + offY, 3.2, 0, Math.PI * 2);
     ctx.fill();
   });
 
-  if (myKart) {
-    ctx.fillStyle = '#22c55e';
-    ctx.beginPath();
-    ctx.arc(cx + myKart.position.x * scale, cy + myKart.position.z * scale, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  const px = myKart.position.x * scale + offX;
+  const py = myKart.position.z * scale + offY;
+  ctx.fillStyle = '#4ade80';
+  ctx.beginPath();
+  ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 window.addEventListener('resize', () => {
-  if (!renderer || !camera) return;
+  if (!camera || !renderer) return;
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-function addBillboardToTrack(imageUrl, tPos = 0.5, width = 12, height = 6) {
-  if (!scene || !trackSamples.length) return;
-  const sampleIdx = Math.min(
-    trackSamples.length - 1,
-    Math.max(0, Math.floor(tPos * (trackSamples.length - 1)))
-  );
-  const s = trackSamples[sampleIdx];
-  const sideOffset = ROAD_HALF_WIDTH + 9;
-  const pos = s.point.clone().addScaledVector(s.right, sideOffset);
-  if (!isPointSafeFromRoad(pos.x, pos.z, ROAD_HALF_WIDTH + 6)) {
-    pos.copy(s.point).addScaledVector(s.right, -sideOffset);
+function createBillboardPhotoTexture(imagePath) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, 496, 240);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  if ('colorSpace' in texture && THREE.SRGBColorSpace) {
+    texture.colorSpace = THREE.SRGBColorSpace;
   }
 
-  const group = new THREE.Group();
-  group.position.set(pos.x, Math.max(0, s.point.y), pos.z);
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    ctx.clearRect(0, 0, 512, 256);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, 512, 256);
 
-  const postMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 });
-  const post1 = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 8, 8), postMat);
-  post1.position.set(-width * 0.4, 4, 0);
-  const post2 = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 8, 8), postMat);
-  post2.position.set(width * 0.4, 4, 0);
+    const scale = Math.min(480 / img.width, 224 / img.height);
+    const drawW = img.width * scale;
+    const drawH = img.height * scale;
+    const dx = (512 - drawW) * 0.5;
+    const dy = (256 - drawH) * 0.5;
+    ctx.drawImage(img, dx, dy, drawW, drawH);
 
-  const fallbackTex = createBillboardBoardTexture('DAWN CYNEL GP', '#0f172a', '#38bdf8');
-  const boardMat = new THREE.MeshBasicMaterial({ map: fallbackTex, side: THREE.DoubleSide });
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(width, height), boardMat);
-  board.position.set(0, 7.5, 0);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, 496, 240);
+    texture.needsUpdate = true;
+  };
+  img.src = imagePath;
 
-  const loader = new THREE.TextureLoader();
-  loader.load(
-    imageUrl,
-    tex => {
-      board.material.map = tex;
-      board.material.needsUpdate = true;
-    },
-    undefined,
-    () => {}
-  );
+  return texture;
+}
 
-  group.add(post1, post2, board);
-  group.lookAt(s.point.x, Math.max(0, s.point.y) + 5, s.point.z);
-  scene.add(group);
-  billboardMeshes.push(group);
+function addBillboardToTrack(imagePath, trackPositionT = 0.14) {
+  if (!scene || !trackSamples.length) return;
+  const clampedT = Math.max(0, Math.min(0.99, trackPositionT));
+  const sampleIdx = Math.floor(clampedT * (trackSamples.length - 1));
+  const s = trackSamples[sampleIdx];
+  const sideOffset = ROAD_HALF_WIDTH + 12;
+  const bx = s.point.x + s.right.x * sideOffset;
+  const bz = s.point.z + s.right.z * sideOffset;
+  const by = Math.max(0, s.point.y);
+
+  const boardGroup = new THREE.Group();
+  boardGroup.name = 'custom_track_billboard';
+  boardGroup.position.set(bx, by, bz);
+
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.75 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.65 });
+
+  const leftPost = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 10, 8), postMat);
+  leftPost.position.set(-4.2, 5, 0);
+
+  const rightPost = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 10, 8), postMat);
+  rightPost.position.set(4.2, 5, 0);
+
+  const backing = new THREE.Mesh(new THREE.BoxGeometry(11.6, 5.6, 0.45), frameMat);
+  backing.position.set(0, 9.5, 0);
+
+  const photoTex = createBillboardPhotoTexture(imagePath);
+  const photoMat = new THREE.MeshBasicMaterial({ map: photoTex, side: THREE.DoubleSide });
+
+  const frontPhoto = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 5.0), photoMat);
+  frontPhoto.position.set(0, 9.5, 0.25);
+
+  const backPhoto = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 5.0), photoMat);
+  backPhoto.rotation.y = Math.PI;
+  backPhoto.position.set(0, 9.5, -0.25);
+
+  boardGroup.add(leftPost, rightPost, backing, frontPhoto, backPhoto);
+  boardGroup.lookAt(s.point.x, by + 6.0, s.point.z);
+  scene.add(boardGroup);
+  return boardGroup;
 }
