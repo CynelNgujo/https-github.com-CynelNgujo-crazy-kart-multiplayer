@@ -1,19 +1,10 @@
-with open("game_fixed.js", "w", encoding="utf-8") as f:
-    f.write(r"""
-const hasIo = typeof io === 'function';
-const socket = hasIo ? io() : {
-  connected: false,
-  on() {},
-  off() {},
-  emit() {}
+const socket = typeof io === 'function' ? io() : {
+  on: () => {},
+  emit: () => {}
 };
 
 const STORAGE_KEY = 'dawn_cynel_crazy_kart_profile_v4';
 const BASE_KART_SPEED = 56;
-const MODE_STORAGE_KEY = 'dawn_cynel_crazy_kart_play_mode_v1';
-
-let playMode = 'bots'; // 'bots' (Play with Bots) | 'online' (Online Multiplayer)
-let isBotRoomActive = false;
 
 const KART_SKINS = {
   red: { name: 'Crimson Turbo', body: 0xef4444, accent: 0xfacc15 },
@@ -136,49 +127,10 @@ let billboardMeshes = [];
 let waterMeshRef = null;
 let cameraMode = 0;
 
-function safeSocketEmit(eventName, payload) {
-  if (playMode !== 'online' || isBotRoomActive) return;
-  if (typeof socket !== 'undefined' && socket && typeof socket.emit === 'function') {
-    try {
-      socket.emit(eventName, payload);
-    } catch (_) {}
-  }
-}
-
-function bindTouchSafeButton(el, handler) {
-  if (!el || typeof handler !== 'function') return;
-  el.style.touchAction = 'manipulation';
-  el.style.webkitTapHighlightColor = 'transparent';
-  el.style.userSelect = 'none';
-  el.style.cursor = 'pointer';
-
-  let lastTriggerTime = 0;
-  const invoke = ev => {
-    const now = performance.now();
-    if (now - lastTriggerTime < 220) return;
-    lastTriggerTime = now;
-    if (ev && typeof ev.stopPropagation === 'function') {
-      ev.stopPropagation();
-    }
-    handler(ev);
-  };
-
-  if (window.PointerEvent) {
-    el.addEventListener('pointerup', ev => {
-      if (ev.pointerType === 'touch' || ev.pointerType === 'pen') {
-        invoke(ev);
-      }
-    });
-  } else {
-    el.addEventListener('touchend', ev => {
-      invoke(ev);
-    }, { passive: true });
-  }
-
-  el.addEventListener('click', ev => {
-    invoke(ev);
-  });
-}
+// 'bots' = Play With Bots (separate room, AI bots, no online socket room needed)
+// 'online' = Play Online (separate room, invited players only, no bots)
+let playMode = 'bots';
+let isBotSession = true;
 
 function isPointSafeFromRoad(x, z, clearance = ROAD_HALF_WIDTH + 24) {
   if (!Array.isArray(trackSamples) || !trackSamples.length) return true;
@@ -1045,252 +997,102 @@ function hideRemovedBarsAndControls() {
   });
 }
 
-function getBotRoomSnapshot() {
-  const pData = getPlayerPayload();
-  const bots = [
-    { id: 'bot_1', name: 'BOT Viper', skin: 'purple', livery: 'cyber', parts: ['gt_wing_pro', 'neon_tire_ring'], ready: true },
-    { id: 'bot_2', name: 'BOT Blaze', skin: 'gold', livery: 'flame', parts: ['fang_splitter', 'quad_thruster'], ready: true },
-    { id: 'bot_3', name: 'BOT Surge', skin: 'neon', livery: 'arctic_race', parts: ['beacon_strobe', 'halo_ring_top'], ready: true }
-  ];
-  const players = {
-    [myPlayerId]: {
-      id: myPlayerId,
-      name: pData.name,
-      skin: pData.skin,
-      livery: pData.livery,
-      parts: pData.parts,
-      skill: pData.skill,
-      ready: botRoomReady
-    }
+function bindDualPress(el, handler) {
+  if (!el || el.dataset.dualBound === '1') return;
+  el.dataset.dualBound = '1';
+  el.style.touchAction = 'manipulation';
+  el.style.cursor = 'pointer';
+
+  let lastFiredAt = 0;
+  const trigger = e => {
+    if (e && e.cancelable) e.preventDefault();
+    const now = Date.now();
+    if (now - lastFiredAt < 140) return;
+    lastFiredAt = now;
+    handler(e);
   };
-  bots.forEach(b => {
-    players[b.id] = b;
-  });
-  return {
-    roomCode: 'BOT-ROOM-01',
-    isBotRoom: true,
-    players
-  };
+
+  el.addEventListener('pointerdown', trigger, { passive: false });
+  el.addEventListener('click', trigger);
 }
 
-let botRoomReady = true;
+function updateModeRoomsUI() {
+  const botsBtn = document.getElementById('btn-play-offline');
+  const onlineBtn = document.getElementById('btn-play-online');
+  const botsRoomView = document.getElementById('bots-room-view');
+  const onlineSection = document.getElementById('online-mode-section');
+  const statusTag = document.getElementById('mode-status-tag');
 
-function launchBotRaceDirectly() {
+  const isBots = playMode === 'bots';
+  isBotSession = isBots;
+
+  if (botsBtn) {
+    botsBtn.classList.toggle('active', isBots);
+    botsBtn.setAttribute('aria-pressed', String(isBots));
+  }
+  if (onlineBtn) {
+    onlineBtn.classList.toggle('active', !isBots);
+    onlineBtn.setAttribute('aria-pressed', String(!isBots));
+  }
+
+  if (botsRoomView) {
+    botsRoomView.classList.toggle('hidden', !isBots);
+  }
+  if (onlineSection) {
+    onlineSection.classList.toggle('hidden', isBots);
+  }
+
+  if (statusTag) {
+    statusTag.textContent = isBots ? 'PLAY WITH BOTS ROOM' : 'ONLINE ROOM (NO BOTS)';
+  }
+
+  const botsList = document.getElementById('bots-player-list');
+  if (botsList) {
+    const pName = (document.getElementById('racer-name-input')?.value || playerProfile.name || 'Racer').trim();
+    botsList.innerHTML = `
+      <li><span>🏎️ ${pName} (Host)</span><span style="color:#4ade80">READY</span></li>
+      <li><span>🤖 BOT Viper</span><span style="color:#38bdf8">AI BOT</span></li>
+      <li><span>🤖 BOT Blaze</span><span style="color:#38bdf8">AI BOT</span></li>
+      <li><span>🤖 BOT Surge</span><span style="color:#38bdf8">AI BOT</span></li>
+    `;
+  }
+}
+
+function setPlayMode(mode) {
+  playMode = mode === 'online' ? 'online' : 'bots';
+  isBotSession = playMode === 'bots';
+  ensureAudioContext();
+  const errEl = document.getElementById('lobby-error');
+  if (errEl) errEl.textContent = '';
+  updateModeRoomsUI();
+}
+
+function startBotRoomRace() {
+  ensureAudioContext();
   playMode = 'bots';
-  isBotRoomActive = true;
-  currentRoomCode = 'BOT-ROOM-01';
-  myPlayerId = 'local_racer';
-  try { localStorage.setItem(MODE_STORAGE_KEY, 'bots'); } catch (_) {}
-  updatePlayModeUI();
+  isBotSession = true;
+  updateModeRoomsUI();
 
-  const room = getBotRoomSnapshot();
-  document.getElementById('lobby-join-controls')?.classList.add('hidden');
-  document.getElementById('lobby-room-view')?.classList.remove('hidden');
-  const codeDisp = document.getElementById('display-room-code');
-  if (codeDisp) codeDisp.textContent = 'BOT-ROOM-01';
-  renderRoomPlayers(room);
+  const payload = getPlayerPayload();
+  const botRoom = {
+    roomCode: 'BOTS-ROOM',
+    mode: 'bots',
+    players: {
+      [myPlayerId || 'bot_host_player']: {
+        id: myPlayerId || 'bot_host_player',
+        name: payload.name,
+        skin: payload.skin,
+        livery: payload.livery,
+        parts: payload.parts,
+        skill: payload.skill,
+        ready: true
+      }
+    }
+  };
 
   document.getElementById('homepage-screen')?.classList.add('hidden');
   document.getElementById('race-screen')?.classList.remove('hidden');
-  startRaceWorld(room);
-}
-
-function setPlayMode(newMode) {
-  playMode = newMode === 'online' ? 'online' : 'bots';
-  try { localStorage.setItem(MODE_STORAGE_KEY, playMode); } catch (_) {}
-
-  const errEl = document.getElementById('lobby-error');
-  if (errEl) errEl.textContent = '';
-
-  if (playMode === 'bots') {
-    isBotRoomActive = true;
-    currentRoomCode = 'BOT-ROOM-01';
-    myPlayerId = 'local_racer';
-    document.getElementById('lobby-join-controls')?.classList.add('hidden');
-    document.getElementById('lobby-room-view')?.classList.remove('hidden');
-    const codeDisp = document.getElementById('display-room-code');
-    if (codeDisp) codeDisp.textContent = 'BOT-ROOM-01';
-    renderRoomPlayers(getBotRoomSnapshot());
-  } else {
-    isBotRoomActive = false;
-    currentRoomCode = null;
-    myPlayerId = null;
-    document.getElementById('lobby-room-view')?.classList.add('hidden');
-    document.getElementById('lobby-join-controls')?.classList.remove('hidden');
-  }
-
-  updatePlayModeUI();
-}
-
-function updatePlayModeUI() {
-  const isBots = playMode === 'bots';
-
-  const botsBtn = document.getElementById('btn-mode-bots');
-  const onlineBtn = document.getElementById('btn-mode-online');
-  const badgeEl = document.getElementById('play-mode-status-badge');
-  const roomDescEl = document.getElementById('play-mode-room-desc');
-  const raceBadgeEl = document.getElementById('race-mode-indicator');
-  const menuBotsBtn = document.getElementById('btn-menu-mode-bots');
-  const menuOnlineBtn = document.getElementById('btn-menu-mode-online');
-  const quickBotRaceBtn = document.getElementById('btn-quick-bot-race');
-
-  if (botsBtn) {
-    botsBtn.setAttribute('aria-pressed', isBots ? 'true' : 'false');
-    botsBtn.style.background = isBots ? '#16a34a' : '#1e293b';
-    botsBtn.style.color = '#ffffff';
-    botsBtn.style.borderColor = isBots ? '#4ade80' : '#475569';
-    botsBtn.style.boxShadow = isBots ? '0 0 14px rgba(34, 197, 94, 0.45)' : 'none';
-  }
-
-  if (onlineBtn) {
-    onlineBtn.setAttribute('aria-pressed', !isBots ? 'true' : 'false');
-    onlineBtn.style.background = !isBots ? '#0284c7' : '#1e293b';
-    onlineBtn.style.color = '#ffffff';
-    onlineBtn.style.borderColor = !isBots ? '#38bdf8' : '#475569';
-    onlineBtn.style.boxShadow = !isBots ? '0 0 14px rgba(56, 189, 248, 0.45)' : 'none';
-  }
-
-  if (menuBotsBtn) {
-    menuBotsBtn.style.background = isBots ? '#16a34a' : '#1e293b';
-    menuBotsBtn.style.borderColor = isBots ? '#4ade80' : '#475569';
-  }
-
-  if (menuOnlineBtn) {
-    menuOnlineBtn.style.background = !isBots ? '#0284c7' : '#1e293b';
-    menuOnlineBtn.style.borderColor = !isBots ? '#38bdf8' : '#475569';
-  }
-
-  if (badgeEl) {
-    badgeEl.textContent = isBots
-      ? '🤖 PLAY WITH BOTS (Bot Room Ready — No Internet/Server Needed)'
-      : '🌐 ONLINE MULTIPLAYER (Online Room Lobby)';
-    badgeEl.style.color = isBots ? '#4ade80' : '#38bdf8';
-    badgeEl.style.borderColor = isBots ? '#22c55e' : '#38bdf8';
-  }
-
-  if (roomDescEl) {
-    roomDescEl.textContent = isBots
-      ? 'Separate Bot Room active: race directly against AI bots or hit "START BOT RACE NOW".'
-      : 'Separate Online Room active: create a room, join with a Room Code, and ready up with other players.';
-  }
-
-  if (raceBadgeEl) {
-    raceBadgeEl.textContent = isBots ? '🤖 MODE: PLAY WITH BOTS' : '🌐 MODE: ONLINE';
-    raceBadgeEl.style.color = isBots ? '#4ade80' : '#38bdf8';
-    raceBadgeEl.style.borderColor = isBots ? '#22c55e' : '#38bdf8';
-  }
-
-  if (quickBotRaceBtn) {
-    quickBotRaceBtn.style.display = isBots ? 'inline-flex' : 'none';
-  }
-}
-
-function ensureTouchAndMobileControls() {
-  const raceScreen = document.getElementById('race-screen');
-  if (!raceScreen || document.getElementById('mobile-touch-controls-bar')) return;
-
-  const bar = document.createElement('div');
-  bar.id = 'mobile-touch-controls-bar';
-  bar.style.cssText = `
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 12px;
-    z-index: 55;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    padding: 0 14px;
-    pointer-events: none;
-  `;
-
-  const leftPad = document.createElement('div');
-  leftPad.style.cssText = 'display:flex; gap:10px; pointer-events:auto;';
-
-  const rightPad = document.createElement('div');
-  rightPad.style.cssText = 'display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; max-width:240px; pointer-events:auto;';
-
-  const makeTouchBtn = (id, label, bg, onHoldStart, onHoldEnd, onTap) => {
-    const btn = document.createElement('button');
-    btn.id = id;
-    btn.type = 'button';
-    btn.textContent = label;
-    btn.style.cssText = `
-      min-width: 54px;
-      height: 50px;
-      padding: 0 11px;
-      border-radius: 12px;
-      border: 2px solid rgba(255,255,255,0.28);
-      background: ${bg};
-      color: #ffffff;
-      font-weight: 900;
-      font-size: 13px;
-      box-shadow: 0 6px 16px rgba(0,0,0,0.45);
-      touch-action: manipulation;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-      cursor: pointer;
-    `;
-
-    const startFn = ev => {
-      if (ev && ev.cancelable) ev.preventDefault();
-      ensureAudioContext();
-      if (typeof onHoldStart === 'function') onHoldStart();
-      if (typeof onTap === 'function') onTap();
-    };
-    const endFn = ev => {
-      if (ev && ev.cancelable) ev.preventDefault();
-      if (typeof onHoldEnd === 'function') onHoldEnd();
-    };
-
-    btn.addEventListener('pointerdown', startFn);
-    btn.addEventListener('pointerup', endFn);
-    btn.addEventListener('pointercancel', endFn);
-    btn.addEventListener('pointerleave', endFn);
-    btn.addEventListener('touchstart', startFn, { passive: false });
-    btn.addEventListener('touchend', endFn, { passive: false });
-    btn.addEventListener('touchcancel', endFn, { passive: false });
-    return btn;
-  };
-
-  leftPad.appendChild(
-    makeTouchBtn('touch-btn-left', '◀', 'rgba(15,23,42,0.88)', () => { keys['ArrowLeft'] = true; }, () => { keys['ArrowLeft'] = false; })
-  );
-  leftPad.appendChild(
-    makeTouchBtn('touch-btn-right', '▶', 'rgba(15,23,42,0.88)', () => { keys['ArrowRight'] = true; }, () => { keys['ArrowRight'] = false; })
-  );
-
-  rightPad.appendChild(
-    makeTouchBtn('touch-btn-gas', 'GAS', 'rgba(22,163,74,0.92)', () => { keys['ArrowUp'] = true; }, () => { keys['ArrowUp'] = false; })
-  );
-  rightPad.appendChild(
-    makeTouchBtn('touch-btn-brake', 'REV', 'rgba(220,38,38,0.88)', () => { keys['ArrowDown'] = true; }, () => { keys['ArrowDown'] = false; })
-  );
-  rightPad.appendChild(
-    makeTouchBtn('touch-btn-drift', 'DRIFT', 'rgba(124,58,237,0.92)', () => { keys['ShiftLeft'] = true; }, () => { keys['ShiftLeft'] = false; })
-  );
-  rightPad.appendChild(
-    makeTouchBtn('touch-btn-turbo', 'TURBO', 'rgba(2,132,199,0.95)', null, null, () => {
-      if (raceActive && !kartDestroyed && kartState.turboFuel >= 20 && !kartState.turboLockedOut) {
-        kartState.boostTimer = 1.15;
-        kartState.turboFuel = 0;
-        updateTurboHUD();
-        playSoundCue('boost');
-        spawnEffectRing(myKart.position.x, myKart.position.z, 0x38bdf8, 10, myKart.position.y + 0.25);
-      }
-    })
-  );
-  rightPad.appendChild(
-    makeTouchBtn('touch-btn-skill', 'SKILL', 'rgba(217,119,6,0.95)', null, null, () => {
-      if (raceActive && !kartDestroyed) {
-        useCurrentSkill();
-      }
-    })
-  );
-
-  bar.appendChild(leftPad);
-  bar.appendChild(rightPad);
-  raceScreen.appendChild(bar);
+  startRaceWorld(botRoom);
 }
 
 function ensureDawnCynelAndMenuUI() {
@@ -1300,100 +1102,27 @@ function ensureDawnCynelAndMenuUI() {
     card.id = 'dawn-cynel-info-card';
     card.style.cssText = `
       margin: 14px auto;
-      max-width: 580px;
-      padding: 14px 16px;
+      max-width: 520px;
+      padding: 12px 16px;
       border-radius: 12px;
-      background: rgba(15, 23, 42, 0.92);
+      background: rgba(15, 23, 42, 0.88);
       border: 1.5px solid #38bdf8;
       color: #f8fafc;
       text-align: center;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-      position: relative;
-      z-index: 20;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
     `;
     card.innerHTML = `
-      <div style="font-weight: 800; font-size: 15px; color: #38bdf8; margin-bottom: 6px;">
-        🏁 Choose Mode & Separate Room
+      <div style="font-weight: 800; font-size: 15px; color: #38bdf8; margin-bottom: 4px;">
+        🏎️ Dawn Cynel Crazy Kart — Bots &amp; Online Rooms
       </div>
-      <div id="play-mode-status-badge" style="
-        display: inline-block;
-        padding: 4px 10px;
-        border-radius: 999px;
-        border: 1.5px solid #22c55e;
-        background: rgba(2, 6, 23, 0.85);
-        font-size: 12px;
-        font-weight: 800;
-        color: #4ade80;
-        margin-bottom: 8px;
-      ">🤖 PLAY WITH BOTS (Bot Room Ready)</div>
-      <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 8px;">
-        <button id="btn-mode-bots" type="button" aria-pressed="true" style="
-          padding: 10px 16px;
-          border-radius: 10px;
-          border: 2px solid #4ade80;
-          background: #16a34a;
-          color: #ffffff;
-          font-weight: 900;
-          font-size: 13px;
-          cursor: pointer;
-          touch-action: manipulation;
-        ">🤖 Play with Bots</button>
-        <button id="btn-mode-online" type="button" aria-pressed="false" style="
-          padding: 10px 16px;
-          border-radius: 10px;
-          border: 2px solid #475569;
-          background: #1e293b;
-          color: #ffffff;
-          font-weight: 900;
-          font-size: 13px;
-          cursor: pointer;
-          touch-action: manipulation;
-        ">🌐 Online</button>
-        <button id="btn-quick-bot-race" type="button" style="
-          padding: 10px 16px;
-          border-radius: 10px;
-          border: 2px solid #facc15;
-          background: #d97706;
-          color: #ffffff;
-          font-weight: 900;
-          font-size: 13px;
-          cursor: pointer;
-          touch-action: manipulation;
-        ">▶ Start Bot Race</button>
-      </div>
-      <div id="play-mode-room-desc" style="font-size: 12.5px; color: #e2e8f0; line-height: 1.45;">
-        Separate Bot Room active: race directly against AI bots or hit "Start Bot Race".
+      <div style="font-size: 12.5px; color: #e2e8f0; line-height: 1.45;">
+        Choose <strong>Play with Bots</strong> for a solo bot room or <strong>Play Online</strong> for an invited multiplayer room with no bots.
       </div>
     `;
     homeScreen.appendChild(card);
-
-    bindTouchSafeButton(document.getElementById('btn-mode-bots'), () => setPlayMode('bots'));
-    bindTouchSafeButton(document.getElementById('btn-mode-online'), () => setPlayMode('online'));
-    bindTouchSafeButton(document.getElementById('btn-quick-bot-race'), () => launchBotRaceDirectly());
   }
 
   const raceScreen = document.getElementById('race-screen');
-  if (raceScreen && !document.getElementById('race-mode-indicator')) {
-    const modePill = document.createElement('div');
-    modePill.id = 'race-mode-indicator';
-    modePill.style.cssText = `
-      position: fixed;
-      top: 14px;
-      left: 14px;
-      z-index: 65;
-      padding: 6px 11px;
-      border-radius: 999px;
-      border: 1.5px solid #22c55e;
-      background: rgba(15, 23, 42, 0.92);
-      color: #4ade80;
-      font-size: 11.5px;
-      font-weight: 900;
-      pointer-events: none;
-    `;
-    modePill.textContent = playMode === 'bots' ? '🤖 MODE: PLAY WITH BOTS' : '🌐 MODE: ONLINE';
-    raceScreen.appendChild(modePill);
-  }
-
   if (raceScreen && !document.getElementById('hamburger-menu-wrapper')) {
     const wrapper = document.createElement('div');
     wrapper.id = 'hamburger-menu-wrapper';
@@ -1401,60 +1130,51 @@ function ensureDawnCynelAndMenuUI() {
       position: fixed;
       top: 14px;
       right: 16px;
-      z-index: 90;
-      pointer-events: auto;
+      z-index: 95;
+      touch-action: manipulation;
     `;
 
     wrapper.innerHTML = `
       <button id="btn-hamburger-toggle" type="button" style="
-        background: rgba(15, 23, 42, 0.94);
+        background: rgba(15, 23, 42, 0.92);
         color: #f8fafc;
         border: 2px solid #38bdf8;
         border-radius: 10px;
-        padding: 9px 14px;
+        padding: 8px 13px;
         font-size: 15px;
         font-weight: 800;
         cursor: pointer;
-        box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+        box-shadow: 0 4px 14px rgba(0,0,0,0.4);
         touch-action: manipulation;
       ">☰ Menu</button>
       <div id="hamburger-menu-drawer" style="
         display: none;
         margin-top: 8px;
-        width: 256px;
-        background: rgba(15, 23, 42, 0.98);
+        width: 248px;
+        background: rgba(15, 23, 42, 0.96);
         border: 2px solid #38bdf8;
         border-radius: 12px;
         padding: 12px;
         color: #f8fafc;
-        box-shadow: 0 12px 28px rgba(0,0,0,0.65);
-        position: relative;
-        z-index: 95;
+        box-shadow: 0 12px 28px rgba(0,0,0,0.6);
+        touch-action: manipulation;
       ">
-        <div style="font-size: 12px; font-weight: 800; color: #38bdf8; margin-bottom: 6px;">
-          🎮 Play Mode:
-        </div>
-        <div style="display: flex; gap: 6px; margin-bottom: 10px;">
-          <button id="btn-menu-mode-bots" type="button" style="flex:1; padding:7px 6px; border-radius:7px; border:1.5px solid #4ade80; background:#16a34a; color:#fff; font-weight:800; font-size:11.5px; cursor:pointer; touch-action:manipulation;">🤖 Bots</button>
-          <button id="btn-menu-mode-online" type="button" style="flex:1; padding:7px 6px; border-radius:7px; border:1.5px solid #475569; background:#1e293b; color:#fff; font-weight:800; font-size:11.5px; cursor:pointer; touch-action:manipulation;">🌐 Online</button>
-        </div>
-
         <div style="font-size: 12px; font-weight: 800; color: #38bdf8; margin-bottom: 6px;">
           🔊 Sound Volume: <span id="menu-sound-val">75%</span>
         </div>
         <div style="display: flex; gap: 6px; margin-bottom: 10px;">
-          <button id="btn-sound-down" type="button" style="flex:1; padding:7px; border-radius:6px; border:none; background:#334155; color:#fff; font-weight:700; cursor:pointer; touch-action:manipulation;">Lower (-)</button>
-          <button id="btn-sound-up" type="button" style="flex:1; padding:7px; border-radius:6px; border:none; background:#0284c7; color:#fff; font-weight:700; cursor:pointer; touch-action:manipulation;">Higher (+)</button>
+          <button id="btn-sound-down" type="button" style="flex:1; padding:6px; border-radius:6px; border:none; background:#334155; color:#fff; font-weight:700; cursor:pointer; touch-action:manipulation;">Lower (-)</button>
+          <button id="btn-sound-up" type="button" style="flex:1; padding:6px; border-radius:6px; border:none; background:#0284c7; color:#fff; font-weight:700; cursor:pointer; touch-action:manipulation;">Higher (+)</button>
         </div>
 
         <div style="font-size: 12px; font-weight: 800; color: #facc15; margin-bottom: 4px;">
           ☀️ Brightness: <span id="menu-bright-val">100%</span>
         </div>
-        <input id="menu-brightness-slider" type="range" min="0.55" max="1.45" step="0.05" value="1.0" style="width:100%; margin-bottom: 10px; cursor:pointer; touch-action:manipulation;" />
+        <input id="menu-brightness-slider" type="range" min="0.55" max="1.45" step="0.05" value="1.0" style="width:100%; margin-bottom: 10px; cursor:pointer;" />
 
         <button id="btn-menu-cam-toggle" type="button" style="
           width: 100%;
-          padding: 9px 10px;
+          padding: 8px 10px;
           margin-bottom: 8px;
           border-radius: 8px;
           border: 1px solid #38bdf8;
@@ -1485,22 +1205,12 @@ function ensureDawnCynelAndMenuUI() {
 
     const toggleBtn = document.getElementById('btn-hamburger-toggle');
     const drawer = document.getElementById('hamburger-menu-drawer');
-    bindTouchSafeButton(toggleBtn, () => {
+    bindDualPress(toggleBtn, () => {
       if (!drawer) return;
       drawer.style.display = drawer.style.display === 'none' ? 'block' : 'none';
     });
 
-    bindTouchSafeButton(document.getElementById('btn-menu-mode-bots'), () => {
-      setPlayMode('bots');
-      if (drawer) drawer.style.display = 'none';
-    });
-
-    bindTouchSafeButton(document.getElementById('btn-menu-mode-online'), () => {
-      setPlayMode('online');
-      if (drawer) drawer.style.display = 'none';
-    });
-
-    bindTouchSafeButton(document.getElementById('btn-sound-down'), () => {
+    bindDualPress(document.getElementById('btn-sound-down'), () => {
       soundVolume = Math.max(0, Number((soundVolume - 0.15).toFixed(2)));
       const lbl = document.getElementById('menu-sound-val');
       if (lbl) lbl.textContent = `${Math.round(soundVolume * 100)}%`;
@@ -1508,7 +1218,7 @@ function ensureDawnCynelAndMenuUI() {
       playSoundCue('boost');
     });
 
-    bindTouchSafeButton(document.getElementById('btn-sound-up'), () => {
+    bindDualPress(document.getElementById('btn-sound-up'), () => {
       soundVolume = Math.min(1, Number((soundVolume + 0.15).toFixed(2)));
       const lbl = document.getElementById('menu-sound-val');
       if (lbl) lbl.textContent = `${Math.round(soundVolume * 100)}%`;
@@ -1516,30 +1226,23 @@ function ensureDawnCynelAndMenuUI() {
       playSoundCue('boost');
     });
 
-    const brightSlider = document.getElementById('menu-brightness-slider');
-    if (brightSlider) {
-      const onBright = e => {
-        brightnessLevel = parseFloat(e.target.value) || 1.0;
-        const lbl = document.getElementById('menu-bright-val');
-        if (lbl) lbl.textContent = `${Math.round(brightnessLevel * 100)}%`;
-        applyVisualAndAudioSettings();
-      };
-      brightSlider.addEventListener('input', onBright);
-      brightSlider.addEventListener('change', onBright);
-    }
+    document.getElementById('menu-brightness-slider')?.addEventListener('input', e => {
+      brightnessLevel = parseFloat(e.target.value) || 1.0;
+      const lbl = document.getElementById('menu-bright-val');
+      if (lbl) lbl.textContent = `${Math.round(brightnessLevel * 100)}%`;
+      applyVisualAndAudioSettings();
+    });
 
-    bindTouchSafeButton(document.getElementById('btn-menu-cam-toggle'), () => {
+    bindDualPress(document.getElementById('btn-menu-cam-toggle'), () => {
       cameraMode = (cameraMode + 1) % 3;
     });
 
-    bindTouchSafeButton(document.getElementById('btn-menu-leave-game'), () => {
+    bindDualPress(document.getElementById('btn-menu-leave-game'), () => {
       if (drawer) drawer.style.display = 'none';
       leaveRaceToHomepageCleanly();
     });
   }
 
-  ensureTouchAndMobileControls();
-  updatePlayModeUI();
   hideRemovedBarsAndControls();
 }
 
@@ -1556,10 +1259,10 @@ function leaveRaceToHomepageCleanly() {
     animFrameId = null;
   }
 
-  if (currentRoomCode && playMode === 'online' && !isBotRoomActive) {
-    safeSocketEmit('leaveRoom', { roomCode: currentRoomCode });
+  if (currentRoomCode && !isBotSession) {
+    socket.emit('leaveRoom', { roomCode: currentRoomCode });
   }
-  currentRoomCode = playMode === 'bots' ? 'BOT-ROOM-01' : null;
+  currentRoomCode = null;
 
   document.getElementById('skill-impact-cam')?.classList.add('hidden');
   document.getElementById('destroyed-revive-banner')?.classList.add('hidden');
@@ -1568,30 +1271,18 @@ function leaveRaceToHomepageCleanly() {
   document.getElementById('race-screen')?.classList.add('hidden');
   document.getElementById('homepage-screen')?.classList.remove('hidden');
 
-  if (playMode === 'bots') {
-    isBotRoomActive = true;
-    myPlayerId = 'local_racer';
-    document.getElementById('lobby-join-controls')?.classList.add('hidden');
-    document.getElementById('lobby-room-view')?.classList.remove('hidden');
-    const codeDisp = document.getElementById('display-room-code');
-    if (codeDisp) codeDisp.textContent = 'BOT-ROOM-01';
-    renderRoomPlayers(getBotRoomSnapshot());
-  } else {
-    isBotRoomActive = false;
-    document.getElementById('lobby-room-view')?.classList.add('hidden');
-    document.getElementById('lobby-join-controls')?.classList.remove('hidden');
-  }
-
+  document.getElementById('lobby-room-view')?.classList.add('hidden');
+  document.getElementById('lobby-join-controls')?.classList.remove('hidden');
   const errEl = document.getElementById('lobby-error');
   if (errEl) errEl.textContent = '';
 
   const readyBtn = document.getElementById('btn-ready');
   if (readyBtn) {
-    readyBtn.textContent = botRoomReady && playMode === 'bots' ? 'START BOT RACE!' : 'READY TO RACE!';
-    readyBtn.classList.toggle('is-ready', playMode === 'bots' && botRoomReady);
+    readyBtn.textContent = 'READY TO RACE!';
+    readyBtn.classList.remove('is-ready');
   }
 
-  updatePlayModeUI();
+  updateModeRoomsUI();
   updateShopUI();
   updatePreviewKartColor();
 }
@@ -1624,13 +1315,6 @@ let playerProfile = {
 };
 
 function loadProfile() {
-  try {
-    const savedMode = localStorage.getItem(MODE_STORAGE_KEY);
-    if (savedMode === 'online' || savedMode === 'bots') {
-      playMode = savedMode;
-    }
-  } catch (_) {}
-
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
@@ -1730,13 +1414,13 @@ function ensureSkillAndPaintShopUI() {
   };
 
   document.querySelectorAll('[data-shop-mode="skills"]').forEach(b => {
-    bindTouchSafeButton(b, () => switchMode('skills'));
+    b.onclick = () => switchMode('skills');
   });
   document.querySelectorAll('[data-shop-mode="parts"]').forEach(b => {
-    bindTouchSafeButton(b, () => switchMode('parts'));
+    b.onclick = () => switchMode('parts');
   });
   document.querySelectorAll('[data-shop-mode="paint"]').forEach(b => {
-    bindTouchSafeButton(b, () => switchMode('paint'));
+    b.onclick = () => switchMode('paint');
   });
 
   skillBox.innerHTML = '';
@@ -1772,7 +1456,6 @@ function ensureSkillAndPaintShopUI() {
       font-weight: 800;
       font-size: 12px;
       cursor: pointer;
-      touch-action: manipulation;
       background: ${equipped ? '#16a34a' : owned ? '#0284c7' : '#f59e0b'};
       color: ${equipped || owned ? '#ffffff' : '#0f172a'};
     `;
@@ -1785,7 +1468,7 @@ function ensureSkillAndPaintShopUI() {
       actionBtn.textContent = `Buy (${cost})`;
     }
 
-    bindTouchSafeButton(actionBtn, () => {
+    actionBtn.addEventListener('click', () => {
       if (playerProfile.unlockedSkills.includes(key)) {
         playerProfile.equippedSkill = key;
         saveProfile();
@@ -1839,13 +1522,12 @@ function ensureSkillAndPaintShopUI() {
       font-weight: 800;
       font-size: 11px;
       cursor: pointer;
-      touch-action: manipulation;
       background: ${active ? '#16a34a' : owned ? '#0284c7' : '#f59e0b'};
       color: ${active || owned ? '#ffffff' : '#0f172a'};
     `;
     pBtn.textContent = active ? 'ON' : owned ? 'ADD' : `Buy (${cost})`;
 
-    bindTouchSafeButton(pBtn, () => {
+    pBtn.addEventListener('click', () => {
       if (playerProfile.unlockedParts.includes(key)) {
         if (playerProfile.equippedParts.includes(key)) {
           playerProfile.equippedParts = playerProfile.equippedParts.filter(item => item !== key);
@@ -1879,9 +1561,9 @@ function ensureSkillAndPaintShopUI() {
     const cost = LIVERY_COSTS[key] || 0;
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.style.cssText = 'padding: 7px 11px; border-radius: 8px; border: 1px solid #38bdf8; background: #1e293b; color: #f8fafc; font-weight: 700; cursor: pointer; touch-action: manipulation;';
+    btn.style.cssText = 'padding: 7px 11px; border-radius: 8px; border: 1px solid #38bdf8; background: #1e293b; color: #f8fafc; font-weight: 700; cursor: pointer;';
     btn.textContent = active ? `${cfg.name}: EQUIPPED` : owned ? `${cfg.name}: EQUIP` : `${cfg.name} (${cost})`;
-    bindTouchSafeButton(btn, () => {
+    btn.addEventListener('click', () => {
       if (playerProfile.unlockedLiveries.includes(key)) {
         playerProfile.equippedLivery = key;
         saveProfile();
@@ -1937,11 +1619,12 @@ if (nameInputEl) {
     const trimmed = e.target.value.trim();
     playerProfile.name = trimmed || 'Racer';
     saveProfile();
+    updateModeRoomsUI();
   });
 }
 
 document.querySelectorAll('[data-skin]').forEach(btn => {
-  bindTouchSafeButton(btn, () => {
+  btn.addEventListener('click', () => {
     const skinKey = btn.getAttribute('data-skin');
     if (!KART_SKINS[skinKey]) return;
 
@@ -2329,6 +2012,7 @@ function updatePreviewKartColor() {
 
 initGaragePreview();
 updateShopUI();
+updateModeRoomsUI();
 
 let currentRoomCode = null;
 let myPlayerId = null;
@@ -2347,64 +2031,72 @@ function getPlayerPayload() {
   };
 }
 
-bindTouchSafeButton(document.getElementById('btn-create-room'), () => {
-  ensureAudioContext();
-  if (playMode === 'bots') {
-    launchBotRaceDirectly();
-    return;
-  }
-  isBotRoomActive = false;
-  safeSocketEmit('createRoom', getPlayerPayload());
+// Mode & separate room buttons (Play with Bots vs. Play Online)
+bindDualPress(document.getElementById('btn-play-offline'), () => {
+  setPlayMode('bots');
 });
 
-bindTouchSafeButton(document.getElementById('btn-join-room'), () => {
+bindDualPress(document.getElementById('btn-play-online'), () => {
+  setPlayMode('online');
+});
+
+bindDualPress(document.getElementById('btn-start-bots-race'), () => {
+  startBotRoomRace();
+});
+
+bindDualPress(document.getElementById('btn-create-room'), () => {
+  setPlayMode('online');
   ensureAudioContext();
-  if (playMode === 'bots') {
-    launchBotRaceDirectly();
-    return;
-  }
-  const code = document.getElementById('room-code-input')?.value?.trim();
+  socket.emit('createRoom', getPlayerPayload());
+});
+
+bindDualPress(document.getElementById('btn-join-room'), () => {
+  setPlayMode('online');
+  ensureAudioContext();
+  const code = document.getElementById('room-code-input')?.value?.trim().toUpperCase();
   if (!code) return;
-  isBotRoomActive = false;
-  safeSocketEmit('joinRoom', { roomCode: code, playerData: getPlayerPayload() });
+  socket.emit('joinRoom', { roomCode: code, playerData: getPlayerPayload() });
 });
 
-bindTouchSafeButton(document.getElementById('btn-ready'), () => {
-  ensureAudioContext();
-  if (playMode === 'bots' || isBotRoomActive) {
-    botRoomReady = !botRoomReady;
-    const room = getBotRoomSnapshot();
-    renderRoomPlayers(room);
-    if (botRoomReady) {
-      document.getElementById('homepage-screen')?.classList.add('hidden');
-      document.getElementById('race-screen')?.classList.remove('hidden');
-      startRaceWorld(room);
-    }
-    return;
+bindDualPress(document.getElementById('btn-copy-invite'), () => {
+  const code = document.getElementById('display-room-code')?.textContent?.trim() || currentRoomCode || '';
+  if (!code || code === '----') return;
+  const inviteText = `Room Code: ${code} (Online Only • No Bots)`;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(inviteText).catch(() => {});
   }
-  safeSocketEmit('toggleReady');
+  const statusEl = document.getElementById('invite-status-text');
+  if (statusEl) {
+    statusEl.textContent = `Copied Code ${code} • Online Only • No Bots`;
+  }
 });
 
-bindTouchSafeButton(document.getElementById('btn-back-race'), () => {
+bindDualPress(document.getElementById('btn-ready'), () => {
+  ensureAudioContext();
+  socket.emit('toggleReady');
+});
+
+bindDualPress(document.getElementById('btn-back-race'), () => {
   document.getElementById('quit-confirm-modal')?.classList.remove('hidden');
 });
 
-bindTouchSafeButton(document.getElementById('btn-quit-no'), () => {
+bindDualPress(document.getElementById('btn-quit-no'), () => {
   document.getElementById('quit-confirm-modal')?.classList.add('hidden');
 });
 
-bindTouchSafeButton(document.getElementById('btn-quit-yes'), () => {
+bindDualPress(document.getElementById('btn-quit-yes'), () => {
   leaveRaceToHomepageCleanly();
 });
 
 socket.on('roomError', msg => {
-  if (playMode === 'bots' || isBotRoomActive) return;
   const errEl = document.getElementById('lobby-error');
   if (errEl) errEl.textContent = msg;
 });
 
 socket.on('roomJoined', ({ roomCode, playerId, room }) => {
-  if (playMode === 'bots' || isBotRoomActive) return;
+  playMode = 'online';
+  isBotSession = false;
+  updateModeRoomsUI();
   currentRoomCode = roomCode;
   myPlayerId = playerId;
   const errEl = document.getElementById('lobby-error');
@@ -2417,7 +2109,6 @@ socket.on('roomJoined', ({ roomCode, playerId, room }) => {
 });
 
 socket.on('roomUpdated', room => {
-  if (playMode === 'bots' || isBotRoomActive) return;
   renderRoomPlayers(room);
 });
 
@@ -2436,15 +2127,11 @@ function renderRoomPlayers(room) {
     if (p.id === myPlayerId) {
       const btn = document.getElementById('btn-ready');
       if (btn) {
-        btn.textContent = p.ready ? (isBotRoomActive ? 'START BOT RACE!' : 'CANCEL READY') : 'READY TO RACE!';
-        btn.classList.toggle('is-ready', !!p.ready);
+        btn.textContent = p.ready ? 'CANCEL READY' : 'READY TO RACE!';
+        btn.classList.toggle('is-ready', p.ready);
       }
     }
   });
-}
-
-if (playMode === 'bots') {
-  setPlayMode('bots');
 }
 
 let scene, camera, renderer;
@@ -2659,18 +2346,20 @@ function getTargetableOpponent(maxRange = 360) {
     }
   });
 
-  Object.entries(remoteKarts).forEach(([id, rk]) => {
-    const d = myKart.position.distanceTo(rk.position);
-    if (d < bestDist) {
-      bestDist = d;
-      best = {
-        id,
-        name: `Racer ${id.slice(0, 4)}`,
-        mesh: rk,
-        isBot: false
-      };
-    }
-  });
+  if (!isBotSession) {
+    Object.entries(remoteKarts).forEach(([id, rk]) => {
+      const d = myKart.position.distanceTo(rk.position);
+      if (d < bestDist) {
+        bestDist = d;
+        best = {
+          id,
+          name: `Racer ${id.slice(0, 4)}`,
+          mesh: rk,
+          isBot: false
+        };
+      }
+    });
+  }
 
   return best;
 }
@@ -2836,8 +2525,8 @@ function dealKartDamage(amount, attackerId = null, skillType = 'crash') {
     return;
   }
 
-  if (attackerId && attackerId !== myPlayerId) {
-    safeSocketEmit('hitConfirmed', { attackerId, targetId: myPlayerId, skillType });
+  if (!isBotSession && attackerId && attackerId !== myPlayerId) {
+    socket.emit('hitConfirmed', { attackerId, targetId: myPlayerId, skillType });
   }
 
   const isCritical = CRITICAL_SKILLS.has(skillType);
@@ -2859,6 +2548,114 @@ function dealKartDamage(amount, attackerId = null, skillType = 'crash') {
 }
 
 const keys = {};
+
+function triggerTurboBoost() {
+  if (!raceActive || kartDestroyed || !myKart) return;
+  if (kartState.turboFuel >= 20 && !kartState.turboLockedOut) {
+    kartState.boostTimer = 1.15;
+    kartState.turboFuel = 0;
+    updateTurboHUD();
+    playSoundCue('boost');
+    spawnEffectRing(myKart.position.x, myKart.position.z, 0x38bdf8, 10, myKart.position.y + 0.25);
+  }
+}
+
+function bindTouchControlHold(el, codeList) {
+  if (!el || el.dataset.touchHoldBound === '1') return;
+  el.dataset.touchHoldBound = '1';
+  el.style.touchAction = 'none';
+
+  const setDown = e => {
+    if (e && e.cancelable) e.preventDefault();
+    ensureAudioContext();
+    codeList.forEach(code => {
+      keys[code] = true;
+    });
+    el.classList.add('is-pressed');
+  };
+
+  const setUp = e => {
+    if (e && e.cancelable) e.preventDefault();
+    codeList.forEach(code => {
+      keys[code] = false;
+    });
+    el.classList.remove('is-pressed');
+  };
+
+  el.addEventListener('pointerdown', setDown, { passive: false });
+  el.addEventListener('pointerup', setUp, { passive: false });
+  el.addEventListener('pointercancel', setUp, { passive: false });
+  el.addEventListener('pointerleave', setUp, { passive: false });
+  el.addEventListener('touchstart', setDown, { passive: false });
+  el.addEventListener('touchend', setUp, { passive: false });
+  el.addEventListener('touchcancel', setUp, { passive: false });
+}
+
+function initMobileTouchControls() {
+  const layer = document.getElementById('touch-controls-layer');
+  if (layer) {
+    layer.style.touchAction = 'none';
+    layer.style.pointerEvents = 'auto';
+  }
+
+  bindTouchControlHold(document.getElementById('joy-btn-up'), ['KeyW', 'ArrowUp']);
+  bindTouchControlHold(document.getElementById('joy-btn-down'), ['KeyS', 'ArrowDown']);
+  bindTouchControlHold(document.getElementById('joy-btn-left'), ['KeyA', 'ArrowLeft']);
+  bindTouchControlHold(document.getElementById('joy-btn-right'), ['KeyD', 'ArrowRight']);
+
+  bindTouchControlHold(document.getElementById('touch-gas'), ['KeyW', 'ArrowUp']);
+  bindTouchControlHold(document.getElementById('touch-brake'), ['KeyS', 'ArrowDown']);
+  bindTouchControlHold(document.getElementById('touch-drift'), ['ShiftLeft', 'ShiftRight']);
+
+  const turboBtn = document.getElementById('touch-turbo');
+  if (turboBtn && turboBtn.dataset.touchActionBound !== '1') {
+    turboBtn.dataset.touchActionBound = '1';
+    turboBtn.style.touchAction = 'manipulation';
+    const onTurbo = e => {
+      if (e && e.cancelable) e.preventDefault();
+      ensureAudioContext();
+      triggerTurboBoost();
+    };
+    turboBtn.addEventListener('pointerdown', onTurbo, { passive: false });
+    turboBtn.addEventListener('touchstart', onTurbo, { passive: false });
+    turboBtn.addEventListener('click', onTurbo);
+  }
+
+  const skillBtn = document.getElementById('touch-skill');
+  if (skillBtn && skillBtn.dataset.touchActionBound !== '1') {
+    skillBtn.dataset.touchActionBound = '1';
+    skillBtn.style.touchAction = 'manipulation';
+    const onSkill = e => {
+      if (e && e.cancelable) e.preventDefault();
+      ensureAudioContext();
+      if (raceActive && !kartDestroyed) {
+        useCurrentSkill();
+      }
+    };
+    skillBtn.addEventListener('pointerdown', onSkill, { passive: false });
+    skillBtn.addEventListener('touchstart', onSkill, { passive: false });
+    skillBtn.addEventListener('click', onSkill);
+  }
+
+  const reviveBtn = document.getElementById('touch-revive');
+  if (reviveBtn && reviveBtn.dataset.touchActionBound !== '1') {
+    reviveBtn.dataset.touchActionBound = '1';
+    reviveBtn.style.touchAction = 'manipulation';
+    const onRevive = e => {
+      if (e && e.cancelable) e.preventDefault();
+      ensureAudioContext();
+      if (raceActive && kartDestroyed) {
+        reviveKartWithAngel();
+      }
+    };
+    reviveBtn.addEventListener('pointerdown', onRevive, { passive: false });
+    reviveBtn.addEventListener('touchstart', onRevive, { passive: false });
+    reviveBtn.addEventListener('click', onRevive);
+  }
+}
+
+initMobileTouchControls();
+
 window.addEventListener('keydown', e => {
   ensureAudioContext();
   keys[e.code] = true;
@@ -2877,13 +2674,7 @@ window.addEventListener('keydown', e => {
 
   if (!kartDestroyed) {
     if (e.code === 'KeyE' || e.code === 'KeyF') {
-      if (kartState.turboFuel >= 20 && !kartState.turboLockedOut) {
-        kartState.boostTimer = 1.15;
-        kartState.turboFuel = 0;
-        updateTurboHUD();
-        playSoundCue('boost');
-        spawnEffectRing(myKart.position.x, myKart.position.z, 0x38bdf8, 10, myKart.position.y + 0.25);
-      }
+      triggerTurboBoost();
     } else if (e.code === 'Space') {
       useCurrentSkill();
     }
@@ -2892,7 +2683,9 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => (keys[e.code] = false));
 
 socket.on('raceStarting', room => {
-  if (playMode === 'bots' || isBotRoomActive) return;
+  playMode = 'online';
+  isBotSession = false;
+  updateModeRoomsUI();
   document.getElementById('homepage-screen')?.classList.add('hidden');
   document.getElementById('race-screen')?.classList.remove('hidden');
   startRaceWorld(room);
@@ -3592,6 +3385,11 @@ function getGridTransform(slotIndex) {
 function spawnAIRacers(existingPlayerCount) {
   aiRacers = [];
 
+  if (!isBotSession) {
+    // Online mode: invited players only, no bots
+    return;
+  }
+
   const aiConfigs = [
     {
       name: 'BOT Viper',
@@ -3619,9 +3417,7 @@ function spawnAIRacers(existingPlayerCount) {
     }
   ];
 
-  const botsToSpawn = existingPlayerCount <= 2 ? aiConfigs : aiConfigs.slice(0, 2);
-
-  botsToSpawn.forEach((cfg, idx) => {
+  aiConfigs.forEach((cfg, idx) => {
     const slot = existingPlayerCount + idx;
     const grid = getGridTransform(slot);
     const mesh = buildCartoonKart(cfg.skin, cfg.livery, cfg.parts);
@@ -3657,15 +3453,14 @@ function startRaceWorld(room) {
     animFrameId = null;
   }
 
-  if (playMode === 'bots' || isBotRoomActive) {
-    isBotRoomActive = true;
-    currentRoomCode = 'BOT-ROOM-01';
-    if (!myPlayerId) myPlayerId = 'local_racer';
-  }
+  isBotSession = room?.mode === 'bots' || playMode === 'bots';
+  playMode = isBotSession ? 'bots' : 'online';
+  updateModeRoomsUI();
 
   ensureAudioContext();
   syncMapSelectOptions();
   ensureDawnCynelAndMenuUI();
+  initMobileTouchControls();
   applyVisualAndAudioSettings();
 
   const mapKey = document.getElementById('map-choice-select')?.value || 'space';
@@ -3728,17 +3523,16 @@ function startRaceWorld(room) {
   document.getElementById('hud-session-coins').textContent = '0';
   document.getElementById('hud-lap').textContent = '1';
   document.getElementById('hud-timer').textContent = formatCountdownTime(raceTimeLeft);
+  const statusEl = document.getElementById('hud-race-status');
+  if (statusEl) {
+    statusEl.textContent = isBotSession ? 'PLAY WITH BOTS' : 'ONLINE RACE';
+  }
   document.getElementById('results-modal')?.classList.add('hidden');
 
-  const activeRoom = (playMode === 'bots' || isBotRoomActive || !room || !room.players)
-    ? getBotRoomSnapshot()
-    : room;
-
-  const playerEntries = (playMode === 'bots' || isBotRoomActive)
-    ? [activeRoom.players[myPlayerId] || Object.values(activeRoom.players)[0]]
-    : Object.values(activeRoom.players);
-
-  const mySlotIndex = Math.max(0, playerEntries.findIndex(p => p.id === myPlayerId));
+  const playerEntries = Object.values(room.players);
+  const mySlotIndex = isBotSession
+    ? 0
+    : Math.max(0, playerEntries.findIndex(p => p.id === myPlayerId));
   const myStartGrid = getGridTransform(mySlotIndex);
   const maxHp = 100;
 
@@ -3770,23 +3564,36 @@ function startRaceWorld(room) {
   updateSkillHUD();
   updateTurboHUD();
 
-  playerEntries.forEach((p, idx) => {
+  if (isBotSession) {
+    const meData = playerEntries[0] || getPlayerPayload();
     const kart = buildCartoonKart(
-      p.skin,
-      p.livery || playerProfile.equippedLivery,
-      p.parts || playerProfile.equippedParts
+      meData.skin,
+      meData.livery || playerProfile.equippedLivery,
+      meData.parts || playerProfile.equippedParts
     );
-    const grid = getGridTransform(idx);
-    kart.position.copy(grid.position);
-    kart.rotation.y = grid.yaw;
+    kart.position.copy(myStartGrid.position);
+    kart.rotation.y = myStartGrid.yaw;
     scene.add(kart);
+    myKart = kart;
+  } else {
+    playerEntries.forEach((p, idx) => {
+      const kart = buildCartoonKart(
+        p.skin,
+        p.livery || playerProfile.equippedLivery,
+        p.parts || playerProfile.equippedParts
+      );
+      const grid = getGridTransform(idx);
+      kart.position.copy(grid.position);
+      kart.rotation.y = grid.yaw;
+      scene.add(kart);
 
-    if (p.id === myPlayerId || idx === 0) {
-      myKart = kart;
-    } else {
-      remoteKarts[p.id] = kart;
-    }
-  });
+      if (p.id === myPlayerId) {
+        myKart = kart;
+      } else {
+        remoteKarts[p.id] = kart;
+      }
+    });
+  }
 
   directionArrow = createDirectionArrow();
   directionArrow.position.set(myKart.position.x, myKart.position.y + 3.7, myKart.position.z);
@@ -3873,7 +3680,9 @@ function executeSkillByType(skill, attackerId = myPlayerId, originPos = null, ya
     const trapY = roadSample.point.y;
 
     playSoundCue('hit');
-    safeSocketEmit('spawnTrap', { type: skill, x: trapX, z: trapZ });
+    if (!isBotSession) {
+      socket.emit('spawnTrap', { type: skill, x: trapX, z: trapZ });
+    }
     spawnLocalTrap({ id: 'local_' + Date.now() + '_' + Math.random(), ownerId: attackerId, type: skill, x: trapX, z: trapZ, y: trapY });
     if (attackerId === myPlayerId && lockedTarget) {
       openSkillImpactView(`${SKILL_META[skill].icon} TRAP -> ${lockedTarget.name}`, lockedTarget.mesh, true, 7.5);
@@ -3884,13 +3693,15 @@ function executeSkillByType(skill, attackerId = myPlayerId, originPos = null, ya
       : roadYaw;
 
     playSoundCue('boost');
-    safeSocketEmit('fireSkill', {
-      type: skill,
-      x: startPos.x,
-      z: startPos.z,
-      rotation: aimYaw,
-      targetId: lockedTarget ? lockedTarget.id : null
-    });
+    if (!isBotSession) {
+      socket.emit('fireSkill', {
+        type: skill,
+        x: startPos.x,
+        z: startPos.z,
+        rotation: aimYaw,
+        targetId: lockedTarget ? lockedTarget.id : null
+      });
+    }
     const rocket = spawnMissile({
       attackerId,
       skillKind: skill,
@@ -3912,7 +3723,9 @@ function executeSkillByType(skill, attackerId = myPlayerId, originPos = null, ya
   } else if (skill === 'freeze' || skill === 'emp_shock') {
     const strikePos = lockedTarget ? lockedTarget.mesh.position : roadAheadPt;
     playSoundCue('hit');
-    safeSocketEmit('fireSkill', { type: skill, x: strikePos.x, z: strikePos.z });
+    if (!isBotSession) {
+      socket.emit('fireSkill', { type: skill, x: strikePos.x, z: strikePos.z });
+    }
     triggerFreezeFrom(attackerId, strikePos.x, strikePos.z, strikePos.y + 0.25, lockedTarget);
     if (attackerId === myPlayerId) {
       openSkillImpactView(
@@ -3927,7 +3740,9 @@ function executeSkillByType(skill, attackerId = myPlayerId, originPos = null, ya
     const targetZ = lockedTarget ? lockedTarget.mesh.position.z : roadAheadPt.z;
 
     playSoundCue('boost');
-    safeSocketEmit('fireSkill', { type: 'meteor', x: targetX, z: targetZ });
+    if (!isBotSession) {
+      socket.emit('fireSkill', { type: 'meteor', x: targetX, z: targetZ });
+    }
     const met = spawnMeteor(
       attackerId,
       targetX,
@@ -4193,7 +4008,7 @@ function triggerFreezeFrom(attackerId, x, z, yPos = 0.25, lockedTarget = null) {
 }
 
 socket.on('playerMoved', data => {
-  if (playMode === 'bots' || isBotRoomActive) return;
+  if (isBotSession) return;
   const rk = remoteKarts[data.id];
   if (!rk) return;
   rk.position.set(data.x, data.y, data.z);
@@ -4213,12 +4028,10 @@ socket.on('playerMoved', data => {
 });
 
 socket.on('trapSpawned', trap => {
-  if (playMode === 'bots' || isBotRoomActive) return;
   if (!activeTraps[trap.id]) spawnLocalTrap(trap);
 });
 
 socket.on('trapRemoved', trapId => {
-  if (playMode === 'bots' || isBotRoomActive) return;
   if (activeTraps[trapId]) {
     scene.remove(activeTraps[trapId]);
     delete activeTraps[trapId];
@@ -4226,7 +4039,6 @@ socket.on('trapRemoved', trapId => {
 });
 
 socket.on('skillFired', data => {
-  if (playMode === 'bots' || isBotRoomActive) return;
   if (data.type === 'missile' || data.type === 'plasma') {
     spawnMissile({ ...data, skillKind: data.type });
   } else if (data.type === 'freeze' || data.type === 'emp_shock') {
@@ -4270,8 +4082,8 @@ function finishRaceLocally() {
   document.getElementById('destroyed-revive-banner')?.classList.add('hidden');
   document.getElementById('hud-lap').textContent = String(Math.min(3, kartState.lap));
 
-  if (currentRoomCode && playMode === 'online' && !isBotRoomActive) {
-    safeSocketEmit('playerFinished');
+  if (!isBotSession && currentRoomCode) {
+    socket.emit('playerFinished');
   }
 
   setTimeout(() => {
@@ -4281,7 +4093,7 @@ function finishRaceLocally() {
     const myT = getClosestTrackSample(myKart.position).t;
     const rank = 1 + aiRacers.filter(b => b.lap > kartState.lap || (b.lap === kartState.lap && b.t > myT)).length;
     const standings = [
-      { id: myPlayerId, name: playerProfile.name, rank },
+      { id: myPlayerId || 'me', name: playerProfile.name, rank },
       ...aiRacers.map((b, i) => ({ id: b.id, name: b.name, rank: i === 0 && rank === 1 ? 2 : i + 1 }))
     ].sort((a, b) => a.rank - b.rank).slice(0, 4).map((item, index) => ({ ...item, rank: index + 1 }));
 
@@ -4311,7 +4123,7 @@ function showResultsModal(standings) {
       .join('');
   }
 
-  const myResult = standings.find(s => s.id === myPlayerId);
+  const myResult = standings.find(s => s.id === (myPlayerId || 'me'));
   if (myResult && !kartState.rewarded) {
     kartState.rewarded = true;
     const summaryEl = document.getElementById('coins-earned-summary');
@@ -4322,12 +4134,10 @@ function showResultsModal(standings) {
 }
 
 socket.on('raceStandings', standings => {
-  if (playMode === 'bots' || isBotRoomActive) return;
   showResultsModal(standings);
 });
 
 socket.on('returnToLobby', room => {
-  if (playMode === 'bots' || isBotRoomActive) return;
   raceActive = false;
   updateEngineSound(0, false, false);
   document.getElementById('race-screen')?.classList.add('hidden');
@@ -4731,7 +4541,7 @@ function checkKartCollisions(dt) {
 
   const rivals = [
     ...aiRacers.filter(b => !b.destroyed).map(b => b.mesh),
-    ...Object.values(remoteKarts)
+    ...(isBotSession ? [] : Object.values(remoteKarts))
   ];
 
   for (const other of rivals) {
@@ -4911,16 +4721,18 @@ function updateMyKart(dt) {
   const speedEl = document.getElementById('hud-speed');
   if (speedEl) speedEl.textContent = Math.round(Math.abs(kartState.speed) * 3.4);
 
-  safeSocketEmit('playerMove', {
-    x: myKart.position.x,
-    y: myKart.position.y,
-    z: myKart.position.z,
-    rotation: kartState.rotation,
-    driftDir: kartState.driftDir,
-    boosting: isBoosting,
-    shielded: kartState.shieldTimer > 0,
-    lap: kartState.lap
-  });
+  if (!isBotSession) {
+    socket.emit('playerMove', {
+      x: myKart.position.x,
+      y: myKart.position.y,
+      z: myKart.position.z,
+      rotation: kartState.rotation,
+      driftDir: kartState.driftDir,
+      boosting: isBoosting,
+      shielded: kartState.shieldTimer > 0,
+      lap: kartState.lap
+    });
+  }
 }
 
 function updateAIRacers(dt) {
@@ -5104,7 +4916,9 @@ function updateTrapsMissilesAndMeteors(dt) {
     const dist = Math.hypot(myKart.position.x - trapMesh.position.x, myKart.position.z - trapMesh.position.z);
     const yDiff = Math.abs(myKart.position.y - trapMesh.position.y);
     if (dist < 3.2 && yDiff < 2.6) {
-      safeSocketEmit('removeTrap', trap.id);
+      if (!isBotSession) {
+        socket.emit('removeTrap', trap.id);
+      }
       scene.remove(trapMesh);
       delete activeTraps[trap.id];
 
@@ -5146,40 +4960,29 @@ function updateTrapsMissilesAndMeteors(dt) {
         activeBouncingBalls.splice(i, 1);
         continue;
       }
-      ud.vy = 10.5;
+      ud.vy = 13.5;
     }
 
-    let hitBot = null;
+    let hitEnemy = false;
     for (const bot of aiRacers) {
-      if (bot.destroyed || !bot.mesh) continue;
-      if (ud.attackerId === bot.id) continue;
-      if (Math.hypot(ball.position.x - bot.mesh.position.x, ball.position.z - bot.mesh.position.z) < 3.4) {
-        hitBot = bot;
+      if (!bot.destroyed && bot.id !== ud.attackerId && ball.position.distanceTo(bot.mesh.position) < 4.5) {
+        spawnEffectRing(ball.position.x, ball.position.z, ud.colorHex || 0xfacc15, 16, ball.position.y);
+        damageBotWithSkill(bot, 999, true);
+        if (ud.attackerId === myPlayerId) {
+          notifySkillImpactConfirmed(`⚽ BOOM! ${bot.name} HIT!`, bot.mesh);
+        }
+        hitEnemy = true;
         break;
       }
     }
 
-    if (hitBot) {
-      const boomed = damageBotWithSkill(hitBot, 999, true);
-      if (ud.attackerId === myPlayerId) {
-        notifySkillImpactConfirmed(boomed ? `⚽ BOOM ${hitBot.name}!` : `⚽ HIT ${hitBot.name}!`, hitBot.mesh);
-      }
-      scene.remove(ball);
-      activeBouncingBalls.splice(i, 1);
-      continue;
+    if (!hitEnemy && ud.attackerId !== myPlayerId && ball.position.distanceTo(myKart.position) < 3.8) {
+      spawnEffectRing(ball.position.x, ball.position.z, ud.colorHex || 0xfacc15, 16, ball.position.y);
+      applySkillHitDamage(ud.attackerId, 'bouncing_ball', 999);
+      hitEnemy = true;
     }
 
-    if (ud.attackerId !== myPlayerId) {
-      const distPlayer = Math.hypot(ball.position.x - myKart.position.x, ball.position.z - myKart.position.z);
-      if (distPlayer < 3.1) {
-        applySkillHitDamage(ud.attackerId, 'bouncing_ball', 999);
-        scene.remove(ball);
-        activeBouncingBalls.splice(i, 1);
-        continue;
-      }
-    }
-
-    if (ud.life <= 0) {
+    if (hitEnemy || ud.life <= 0) {
       scene.remove(ball);
       activeBouncingBalls.splice(i, 1);
     }
@@ -5187,68 +4990,76 @@ function updateTrapsMissilesAndMeteors(dt) {
 
   for (let i = activeMissiles.length - 1; i >= 0; i--) {
     const m = activeMissiles[i];
-    const ud = m.userData;
-    ud.life -= dt;
+    m.userData.life -= dt;
 
-    let aimX = null;
-    let aimZ = null;
-    if (ud.lockedBotRef && !ud.lockedBotRef.destroyed && ud.lockedBotRef.mesh) {
-      aimX = ud.lockedBotRef.mesh.position.x;
-      aimZ = ud.lockedBotRef.mesh.position.z;
-    } else if (ud.lockedTargetObj && ud.lockedTargetObj.position) {
-      aimX = ud.lockedTargetObj.position.x;
-      aimZ = ud.lockedTargetObj.position.z;
-    } else {
-      const roadAhead = getRoadPointAhead(m.position, 6);
-      aimX = roadAhead.x;
-      aimZ = roadAhead.z;
-    }
-
-    const desiredYaw = Math.atan2(aimX - m.position.x, aimZ - m.position.z);
-    let diff = desiredYaw - ud.rotation;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    ud.rotation += THREE.MathUtils.clamp(diff, -8.5 * dt, 8.5 * dt);
-    m.rotation.y = ud.rotation;
-
-    const speed = 84;
-    m.position.x += Math.sin(ud.rotation) * speed * dt;
-    m.position.z += Math.cos(ud.rotation) * speed * dt;
-    const targetGroundY = getClosestTrackSample(m.position).sample.point.y + 1.25;
-    m.position.y = THREE.MathUtils.lerp(m.position.y, targetGroundY, Math.min(1, 10 * dt));
-
-    let hitAnyBot = null;
-    aiRacers.forEach(bot => {
-      if (bot.destroyed || !bot.mesh) return;
-      if (ud.attackerId === bot.id) return;
-      if (Math.hypot(m.position.x - bot.mesh.position.x, m.position.z - bot.mesh.position.z) < 4.0) {
-        hitAnyBot = bot;
+    let nearestTarget = m.userData.lockedTargetObj || null;
+    if (!nearestTarget) {
+      let minDist = 180;
+      if (!isBotSession) {
+        Object.entries(remoteKarts).forEach(([id, rk]) => {
+          if (id !== m.userData.attackerId) {
+            const d = m.position.distanceTo(rk.position);
+            if (d < minDist) {
+              minDist = d;
+              nearestTarget = rk;
+            }
+          }
+        });
       }
-    });
 
-    if (hitAnyBot) {
-      const isCrit = CRITICAL_SKILLS.has(ud.skillKind);
-      const boomed = damageBotWithSkill(hitAnyBot, isCrit ? 999 : 35, isCrit);
-      if (ud.attackerId === myPlayerId) {
-        notifySkillImpactConfirmed(boomed ? `💥 BOOM ${hitAnyBot.name}!` : `🎯 HIT ${hitAnyBot.name}!`, hitAnyBot.mesh);
-      }
-      scene.remove(m);
-      activeMissiles.splice(i, 1);
-      continue;
-    }
+      aiRacers.forEach(bot => {
+        if (!bot.destroyed && bot.id !== m.userData.attackerId) {
+          const d = m.position.distanceTo(bot.mesh.position);
+          if (d < minDist) {
+            minDist = d;
+            nearestTarget = bot.mesh;
+            m.userData.lockedBotRef = bot;
+          }
+        }
+      });
 
-    if (ud.attackerId !== myPlayerId) {
-      const distToMe = Math.hypot(m.position.x - myKart.position.x, m.position.z - myKart.position.z);
-      if (distToMe < 3.6) {
-        const isCrit = CRITICAL_SKILLS.has(ud.skillKind);
-        applySkillHitDamage(ud.attackerId, ud.skillKind || 'missile', isCrit ? 999 : 34);
-        scene.remove(m);
-        activeMissiles.splice(i, 1);
-        continue;
+      if (!nearestTarget && m.userData.attackerId !== myPlayerId) {
+        const dMe = m.position.distanceTo(myKart.position);
+        if (dMe < minDist) nearestTarget = myKart;
       }
     }
 
-    if (ud.life <= 0) {
+    const roadFollowPt = getRoadPointAhead(m.position, 5);
+    const steerGoal = nearestTarget ? nearestTarget.position : roadFollowPt;
+    const desiredAngle = Math.atan2(steerGoal.x - m.position.x, steerGoal.z - m.position.z);
+
+    let angleDiff = desiredAngle - m.userData.rotation;
+    while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+    while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+    m.userData.rotation += angleDiff * Math.min(1, 10 * dt);
+
+    const targetY = nearestTarget ? nearestTarget.position.y + 1.0 : roadFollowPt.y + 1.1;
+    m.position.y = THREE.MathUtils.lerp(m.position.y, targetY, 0.35);
+
+    m.position.x += Math.sin(m.userData.rotation) * 98 * dt;
+    m.position.z += Math.cos(m.userData.rotation) * 98 * dt;
+    m.rotation.y = m.userData.rotation;
+
+    let hitSomething = false;
+    for (const bot of aiRacers) {
+      if (!bot.destroyed && bot.id !== m.userData.attackerId && m.position.distanceTo(bot.mesh.position) < 5.2) {
+        const isCrit = CRITICAL_SKILLS.has(m.userData.skillKind);
+        const exploded = damageBotWithSkill(bot, isCrit ? 999 : 35, isCrit);
+        if (m.userData.attackerId === myPlayerId) {
+          notifySkillImpactConfirmed(exploded ? `💥 BOOM! ${bot.name} HIT!` : `🎯 HIT ${bot.name}!`, bot.mesh);
+        }
+        hitSomething = true;
+        break;
+      }
+    }
+
+    if (!hitSomething && m.userData.attackerId !== myPlayerId && m.position.distanceTo(myKart.position) < 4.0) {
+      const kind = m.userData.skillKind || 'missile';
+      applySkillHitDamage(m.userData.attackerId, kind, CRITICAL_SKILLS.has(kind) ? 999 : 35);
+      hitSomething = true;
+    }
+
+    if (hitSomething || m.userData.life <= 0) {
       scene.remove(m);
       activeMissiles.splice(i, 1);
     }
@@ -5256,77 +5067,80 @@ function updateTrapsMissilesAndMeteors(dt) {
 
   for (let i = activeMeteors.length - 1; i >= 0; i--) {
     const met = activeMeteors[i];
-    const ud = met.userData;
-
-    if (ud.lockedBotRef && !ud.lockedBotRef.destroyed && ud.lockedBotRef.mesh) {
-      ud.targetX = ud.lockedBotRef.mesh.position.x;
-      ud.targetZ = ud.lockedBotRef.mesh.position.z;
-      ud.groundY = ud.lockedBotRef.mesh.position.y;
-    } else if (ud.lockedEnemyMesh && ud.lockedEnemyMesh.position) {
-      ud.targetX = ud.lockedEnemyMesh.position.x;
-      ud.targetZ = ud.lockedEnemyMesh.position.z;
-      ud.groundY = getClosestTrackSample(ud.lockedEnemyMesh.position).sample.point.y;
+    if (met.userData.lockedEnemyMesh) {
+      met.userData.targetX = met.userData.lockedEnemyMesh.position.x;
+      met.userData.targetZ = met.userData.lockedEnemyMesh.position.z;
+      met.userData.groundY = met.userData.lockedEnemyMesh.position.y;
     }
 
-    met.position.x = THREE.MathUtils.lerp(met.position.x, ud.targetX, Math.min(1, 7.5 * dt));
-    met.position.z = THREE.MathUtils.lerp(met.position.z, ud.targetZ, Math.min(1, 7.5 * dt));
-    met.position.y -= 54 * dt;
+    met.position.x = THREE.MathUtils.lerp(met.position.x, met.userData.targetX, 0.38);
+    met.position.z = THREE.MathUtils.lerp(met.position.z, met.userData.targetZ, 0.38);
+    met.position.y -= 62 * dt;
 
-    if (ud.coreMesh) ud.coreMesh.rotation.x += 12 * dt;
-    if (ud.coreMesh) ud.coreMesh.rotation.y += 10 * dt;
+    if (met.userData.coreMesh) {
+      met.userData.coreMesh.rotation.x += 9 * dt;
+      met.userData.coreMesh.rotation.y += 11 * dt;
+      met.userData.coreMesh.rotation.z += 7 * dt;
+    }
+    if (met.userData.innerFire && met.userData.outerFire) {
+      const flicker = 0.92 + Math.sin(performance.now() * 0.035 + i) * 0.16;
+      met.userData.innerFire.scale.setScalar(flicker);
+      met.userData.outerFire.scale.setScalar(2.0 - flicker);
+    }
 
-    ud.trailTimer -= dt;
-    if (ud.trailTimer <= 0 && meteorFireParticles.length < 45) {
-      ud.trailTimer = 0.035;
-      const pColors = [0xfef08a, 0xf97316, 0xef4444];
-      const pCol = pColors[Math.floor(Math.random() * pColors.length)];
-      const spark = new THREE.Mesh(
-        new THREE.SphereGeometry(0.95 + Math.random() * 0.7, 8, 8),
-        new THREE.MeshBasicMaterial({ color: pCol, transparent: true, opacity: 0.85 })
+    met.userData.trailTimer = (met.userData.trailTimer || 0) + dt;
+    if (met.userData.trailTimer >= 0.03 && meteorFireParticles.length < 45) {
+      met.userData.trailTimer = 0;
+      const fireColors = [0xfef08a, 0xf97316, 0xef4444];
+      const ember = new THREE.Mesh(
+        new THREE.SphereGeometry(0.95 + Math.random() * 0.9, 6, 6),
+        new THREE.MeshBasicMaterial({
+          color: fireColors[Math.floor(Math.random() * fireColors.length)],
+          transparent: true,
+          opacity: 0.85
+        })
       );
-      spark.position.set(
-        met.position.x + (Math.random() - 0.5) * 3.4,
-        met.position.y + 1.5 + Math.random() * 4.5,
-        met.position.z + (Math.random() - 0.5) * 3.4
+      ember.position.set(
+        met.position.x + (Math.random() - 0.5) * 2.4,
+        met.position.y + 1.5,
+        met.position.z + (Math.random() - 0.5) * 2.4
       );
-      spark.userData = {
+      ember.userData = {
         vx: (Math.random() - 0.5) * 6,
-        vy: 5 + Math.random() * 6,
+        vy: 8 + Math.random() * 8,
         vz: (Math.random() - 0.5) * 6,
-        life: 0.32,
-        maxLife: 0.32
+        life: 0.42,
+        maxLife: 0.42
       };
-      scene.add(spark);
-      meteorFireParticles.push(spark);
+      scene.add(ember);
+      meteorFireParticles.push(ember);
     }
 
-    if (met.position.y <= ud.groundY + 1.2) {
+    if (met.position.y <= (met.userData.groundY || 0) + 1.3) {
       playSoundCue('boom');
-      spawnEffectRing(ud.targetX, ud.targetZ, 0xf97316, 20, ud.groundY + 0.3);
-      spawnEffectRing(ud.targetX, ud.targetZ, 0xef4444, 13, ud.groundY + 0.5);
+      spawnEffectRing(met.position.x, met.position.z, 0xf97316, 26, (met.userData.groundY || 0) + 0.25);
+      spawnEffectRing(met.position.x, met.position.z, 0xef4444, 18, (met.userData.groundY || 0) + 0.5);
+      spawnEffectRing(met.position.x, met.position.z, 0xfacc15, 12, (met.userData.groundY || 0) + 0.8);
 
-      let hitBot = null;
+      let hitEnemyObj = null;
       aiRacers.forEach(bot => {
-        if (bot.destroyed || !bot.mesh) return;
-        const d = Math.hypot(bot.mesh.position.x - ud.targetX, bot.mesh.position.z - ud.targetZ);
-        if (d < 13 || bot === ud.lockedBotRef) {
+        const d = Math.hypot(bot.mesh.position.x - met.position.x, bot.mesh.position.z - met.position.z);
+        if (d < 18 || bot === met.userData.lockedBotRef) {
           damageBotWithSkill(bot, 999, true);
-          if (!hitBot) hitBot = bot;
+          hitEnemyObj = bot.mesh;
+          if (met.userData.attackerId === myPlayerId) {
+            notifySkillImpactConfirmed(`☄️ BOOM! ${bot.name} HIT!`, bot.mesh);
+          }
         }
       });
 
-      if (ud.attackerId === myPlayerId) {
-        notifySkillImpactConfirmed(
-          hitBot ? `☄️ BOOM ${hitBot.name}!` : '☄️ METEOR IMPACT!',
-          hitBot ? hitBot.mesh : met
-        );
+      if (!hitEnemyObj && met.userData.attackerId === myPlayerId) {
+        notifySkillImpactConfirmed('☄️ METEOR BOOM!', met);
       }
 
-      if (ud.attackerId !== myPlayerId) {
-        const dMe = Math.hypot(myKart.position.x - ud.targetX, myKart.position.z - ud.targetZ);
-        if (dMe < 11) {
-          applySkillHitDamage(ud.attackerId, 'meteor', 999);
-        }
+      if (met.userData.attackerId !== myPlayerId) {
+        const dMe = Math.hypot(myKart.position.x - met.position.x, myKart.position.z - met.position.z);
+        if (dMe < 14) applySkillHitDamage(met.userData.attackerId, 'meteor', 999);
       }
 
       scene.remove(met);
@@ -5335,24 +5149,21 @@ function updateTrapsMissilesAndMeteors(dt) {
   }
 }
 
+let prevTrackT = 0.04;
 function checkLapProgress() {
   const closest = getClosestTrackSample(myKart.position);
   const t = closest.t;
 
-  if (t > 0.45 && t < 0.65) {
-    kartState.passedHalfway = true;
-  }
-
-  if (kartState.passedHalfway && t < 0.12 && kartState.speed > 5) {
+  if (prevTrackT < 0.5 && t >= 0.5) kartState.passedHalfway = true;
+  if (kartState.passedHalfway && prevTrackT > 0.85 && t < 0.15) {
     kartState.passedHalfway = false;
     kartState.lap++;
     document.getElementById('hud-lap').textContent = String(Math.min(3, kartState.lap));
-
     if (kartState.lap > 3 && !kartState.finished) {
-      kartState.finished = true;
       finishRaceLocally();
     }
   }
+  prevTrackT = t;
 }
 
 function drawMinimap() {
@@ -5363,44 +5174,41 @@ function drawMinimap() {
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-  ctx.beginPath();
-  ctx.arc(w / 2, h / 2, w / 2 - 2, 0, Math.PI * 2);
-  ctx.fill();
+  const scale = 0.125;
+  const cx = w * 0.5;
+  const cy = h * 0.5;
 
-  const scale = 0.135;
-  const cx = w / 2;
-  const cy = h / 2;
-
-  ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
-  ctx.lineWidth = 3.2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  trackSamples.forEach((s, idx) => {
-    const px = cx + s.point.x * scale;
-    const py = cy + s.point.z * scale;
-    if (idx === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  });
+  for (let i = 0; i < trackSamples.length; i += 8) {
+    const p = trackSamples[i].point;
+    const mx = cx + p.x * scale;
+    const my = cy + p.z * scale;
+    if (i === 0) ctx.moveTo(mx, my);
+    else ctx.lineTo(mx, my);
+  }
   ctx.closePath();
   ctx.stroke();
 
-  Object.values(remoteKarts).forEach(rk => {
+  if (!isBotSession) {
     ctx.fillStyle = '#38bdf8';
-    ctx.beginPath();
-    ctx.arc(cx + rk.position.x * scale, cy + rk.position.z * scale, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-  });
+    Object.values(remoteKarts).forEach(rk => {
+      ctx.beginPath();
+      ctx.arc(cx + rk.position.x * scale, cy + rk.position.z * scale, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
 
+  ctx.fillStyle = '#f97316';
   aiRacers.forEach(bot => {
-    if (bot.destroyed) return;
-    ctx.fillStyle = '#c084fc';
     ctx.beginPath();
     ctx.arc(cx + bot.mesh.position.x * scale, cy + bot.mesh.position.z * scale, 3.2, 0, Math.PI * 2);
     ctx.fill();
   });
 
   if (myKart) {
-    ctx.fillStyle = '#ef4444';
+    ctx.fillStyle = '#22c55e';
     ctx.beginPath();
     ctx.arc(cx + myKart.position.x * scale, cy + myKart.position.z * scale, 4.5, 0, Math.PI * 2);
     ctx.fill();
@@ -5408,58 +5216,52 @@ function drawMinimap() {
 }
 
 window.addEventListener('resize', () => {
-  if (!camera || !renderer) return;
+  if (!renderer || !camera) return;
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-function addBillboardToTrack(imageUrl, trackProgressT = 0.14) {
+function addBillboardToTrack(imageUrl, tPos = 0.5, width = 12, height = 6) {
   if (!scene || !trackSamples.length) return;
-  const idx = Math.min(
+  const sampleIdx = Math.min(
     trackSamples.length - 1,
-    Math.max(0, Math.floor(trackProgressT * (trackSamples.length - 1)))
+    Math.max(0, Math.floor(tPos * (trackSamples.length - 1)))
   );
-  const s = trackSamples[idx];
-  const sideSign = 1;
-  const bx = s.point.x + s.right.x * sideSign * (ROAD_HALF_WIDTH + 11);
-  const bz = s.point.z + s.right.z * sideSign * (ROAD_HALF_WIDTH + 11);
-  const by = Math.max(0, s.point.y);
+  const s = trackSamples[sampleIdx];
+  const sideOffset = ROAD_HALF_WIDTH + 9;
+  const pos = s.point.clone().addScaledVector(s.right, sideOffset);
+  if (!isPointSafeFromRoad(pos.x, pos.z, ROAD_HALF_WIDTH + 6)) {
+    pos.copy(s.point).addScaledVector(s.right, -sideOffset);
+  }
 
   const group = new THREE.Group();
-  group.position.set(bx, by, bz);
+  group.position.set(pos.x, Math.max(0, s.point.y), pos.z);
 
-  const postMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.75 });
-  const leftPost = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 9.5, 8), postMat);
-  leftPost.position.set(-4.0, 4.75, 0);
-  const rightPost = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 9.5, 8), postMat);
-  rightPost.position.set(4.0, 4.75, 0);
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 });
+  const post1 = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 8, 8), postMat);
+  post1.position.set(-width * 0.4, 4, 0);
+  const post2 = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 8, 8), postMat);
+  post2.position.set(width * 0.4, 4, 0);
 
-  const fallbackTex = createBillboardBoardTexture('DAWN CYNEL GP', '#1e1b4b', '#facc15');
-  const faceMat = new THREE.MeshBasicMaterial({ map: fallbackTex, side: THREE.DoubleSide });
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 4.8), faceMat);
-  board.position.set(0, 8.8, 0);
+  const fallbackTex = createBillboardBoardTexture('DAWN CYNEL GP', '#0f172a', '#38bdf8');
+  const boardMat = new THREE.MeshBasicMaterial({ map: fallbackTex, side: THREE.DoubleSide });
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(width, height), boardMat);
+  board.position.set(0, 7.5, 0);
 
-  group.add(leftPost, rightPost, board);
-  group.lookAt(s.point.x, by + 6.0, s.point.z);
+  const loader = new THREE.TextureLoader();
+  loader.load(
+    imageUrl,
+    tex => {
+      board.material.map = tex;
+      board.material.needsUpdate = true;
+    },
+    undefined,
+    () => {}
+  );
+
+  group.add(post1, post2, board);
+  group.lookAt(s.point.x, Math.max(0, s.point.y) + 5, s.point.z);
   scene.add(group);
   billboardMeshes.push(group);
-
-  if (typeof THREE.TextureLoader === 'function' && imageUrl) {
-    const loader = new THREE.TextureLoader();
-    loader.load(
-      imageUrl,
-      loadedTex => {
-        if ('colorSpace' in loadedTex && THREE.SRGBColorSpace) {
-          loadedTex.colorSpace = THREE.SRGBColorSpace;
-        }
-        faceMat.map = loadedTex;
-        faceMat.needsUpdate = true;
-      },
-      undefined,
-      () => {}
-    );
-  }
 }
-""")
-print("Wrote game_fixed.js successfully")
