@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dawn Cynel Crazy Kart</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="homepage-screen" class="screen">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="badge">MULTIPLAYER</span>
+        <h1>DAWN CYNEL CRAZY KART</h1>
+      </div>
+
+      <div class="player-meta">
+        <a
+          href="https://www.facebook.com/cynxai"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="fb-link-btn"
+          title="Visit Cynxai on Facebook"
+        >
+          <svg class="fb-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M22.675 0h-21.35c-.732 0-1.325.593-1.325 1.325v21.351c0 .731.593 1.324 1.325 1.324h11.495v-9.294h-3.128v-3.622h3.128v-2.671c0-3.1 1.893-4.788 4.659-4.788 1.325 0 2.463.099 2.795.143v3.24l-1.918.001c-1.504 0-1.795.715-1.795 1.763v2.313h3.587l-.467 3.622h-3.12v9.293h6.116c.73 0 1.323-.593 1.323-1.325v-21.35c0-.732-.593-1.325-1.325-1.325z"
+            />
+          </svg>
+          <span>CYNXAI FB</span>
+        </a>
+        <input id="racer-name-input" type="text" maxlength="16" placeholder="Enter Racer Name" />
+        <div class="coin-pill">🪙 <span id="hud-coins">300</span></div>
+      </div>
+    </header>
+
+    <main class="garage-grid">
+      <section class="panel kart-showcase">
+        <div class="panel-header-row">
+          <h2>YOUR KART</h2>
+          <span class="live-tag">3D GARAGE</span>
+        </div>
+        <div id="kart-preview-canvas" class="preview-box"></div>
+        <div class="equipped-summary">
+          <span>Starting Item: <strong id="equipped-item-label">None</strong></span>
+        </div>
+        <div class="stat-bars">
+          <div class="stat-row">
+            <span>⚡ Top Speed</span>
+            <div class="bar"><div id="bar-speed" class="bar-fill" style="width: 35%"></div></div>
+            <span id="stat-speed-lv">Lv.1</span>
+          </div>
+          <div class="stat-row">
+            <span>🔥 Drift &amp; Turbo</span>
+            <div class="bar"><div id="bar-drift" class="bar-fill" style="width: 35%"></div></div>
+            <span id="stat-drift-lv">Lv.1</span>
+          </div>
+          <div class="stat-row">
+            <span>🛡️ Trap Armor</span>
+            <div class="bar"><div id="bar-armor" class="bar-fill" style="width: 35%"></div></div>
+            <span id="stat-armor-lv">Lv.1</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel shop-panel-wrap">
+        <div class="shop-tabs">
+          <button class="shop-tab-btn active" data-tab="tab-upgrades">🔧 Upgrades</button>
+          <button class="shop-tab-btn" data-tab="tab-items">🎒 Start Items</button>
+          <button class="shop-tab-btn" data-tab="tab-paint">🎨 Paint Shop</button>
+        </div>
+
+        <div id="tab-upgrades" class="shop-panel">
+          <div class="shop-card">
+            <div>
+              <h3>V8 Turbo Engine</h3>
+              <p>Increases maximum straightaway speed &amp; turbo power.</p>
+            </div>
+            <button class="btn-buy" data-upgrade="engine">Upgrade (100)</button>
+          </div>
+          <div class="shop-card">
+            <div>
+              <h3>Nitro Drift Kit</h3>
+              <p>Faster acceleration, drift boosts &amp; turbo recharge.</p>
+            </div>
+            <button class="btn-buy" data-upgrade="turbo">Upgrade (100)</button>
+          </div>
+          <div class="shop-card">
+            <div>
+              <h3>Titanium Bumper</h3>
+              <p>Reduces spin-out &amp; hit slowdown impact.</p>
+            </div>
+            <button class="btn-buy" data-upgrade="armor">Upgrade (100)</button>
+          </div>
+        </div>
+
+        <div id="tab-items" class="shop-panel hidden">
+          <div class="shop-card">
+            <div>
+              <h3>🚀 Mega Nitro Canister</h3>
+              <p>Start the race with a burst nitro skill ready.</p>
+            </div>
+            <button class="btn-buy" data-item="nitro">Buy (50)</button>
+          </div>
+          <div class="shop-card">
+            <div>
+              <h3>🛡️ Energy Shield</h3>
+              <p>Blocks the next incoming trap, rocket, or meteor.</p>
+            </div>
+            <button class="btn-buy" data-item="shield">Buy (65)</button>
+          </div>
+          <div class="shop-card">
+            <div>
+              <h3>🎯 Homing Rocket</h3>
+              <p>Start with a target-seeking rocket in your skill slot.</p>
+            </div>
+            <button class="btn-buy" data-item="missile">Buy (75)</button>
+          </div>
+        </div>
+
+        <div id="tab-paint" class="shop-panel hidden">
+          <div class="paint-grid">
+            <div class="paint-card">
+              <span class="swatch" style="background:#ef4444"></span>
+              <strong>Crimson Turbo</strong>
+              <button class="btn-buy" data-skin="red">EQUIPPED</button>
+            </div>
+            <div class="paint-card">
+              <span class="swatch" style="background:#3b82f6"></span>
+              <strong>Cobalt Drift</strong>
+              <button class="btn-buy" data-skin="blue">Buy (120)</button>
+            </div>
+            <div class="paint-card">
+              <span class="swatch" style="background:#22c55e"></span>
+              <strong>Emerald Nitro</strong>
+              <button class="btn-buy" data-skin="green">Buy (150)</button>
+            </div>
+            <div class="paint-card">
+              <span class="swatch" style="background:#a855f7"></span>
+              <strong>Viper Violet</strong>
+              <button class="btn-buy" data-skin="purple">Buy (180)</button>
+            </div>
+            <div class="paint-card">
+              <span class="swatch" style="background:#f59e0b"></span>
+              <strong>Royal Gold</strong>
+              <button class="btn-buy" data-skin="gold">Buy (220)</button>
+            </div>
+            <div class="paint-card">
+              <span class="swatch" style="background:#06b6d4"></span>
+              <strong>Cyber Cyan</strong>
+              <button class="btn-buy" data-skin="neon">Buy (260)</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel lobby-panel">
+        <div class="panel-header-row">
+          <h2>RACE SETUP &amp; LOBBY</h2>
+          <span class="live-tag">ONLINE / SOLO</span>
+        </div>
+
+        <div class="map-selector-box">
+          <label for="map-choice-select">🗺️ SCENE / MAP</label>
+          <select id="map-choice-select">
+            <option value="space">Space — Planets, Stars &amp; Asteroids</option>
+            <option value="desert">Desert — Sand Dunes &amp; Cacti</option>
+            <option value="snow">Snow — Frost Peaks &amp; Snow Pines</option>
+            <option value="clouds">Clouds — Sky Clouds &amp; Lush Trees</option>
+            <option value="seas">Seas — Ocean Waves &amp; Palm Shores</option>
+          </select>
+
+          <label for="map-length-select" style="margin-top:10px;">🛣️ BRIDGE TRACK SIZE</label>
+          <select id="map-length-select">
+            <option value="standard">Standard Bridge Circuit</option>
+            <option value="expanded">Extended Bridge Grand Prix</option>
+          </select>
+        </div>
+
+        <div id="lobby-join-controls">
+          <button id="btn-create-room" class="btn-primary">+ CREATE RACE ROOM</button>
+          <div class="divider">OR JOIN FRIEND</div>
+          <div class="join-row">
+            <input id="room-code-input" type="text" maxlength="6" placeholder="CODE (E.G. A7K2)" />
+            <button id="btn-join-room" class="btn-secondary">JOIN</button>
+          </div>
+          <p id="lobby-error" class="error-text"></p>
+        </div>
+
+        <div id="lobby-room-view" class="hidden">
+          <div class="room-code-banner">
+            ROOM CODE: <strong id="display-room-code">----</strong>
+          </div>
+          <ul id="room-player-list" class="player-list"></ul>
+          <button id="btn-ready" class="btn-ready">READY TO RACE!</button>
+        </div>
+
+        <div class="controls-guide">
+          <h3>CONTROLS</h3>
+          <p><strong>W / ↑</strong> Accelerate | <strong>S / ↓</strong> Brake</p>
+          <p><strong>A / D or ← / →</strong> Steer | <strong>SHIFT</strong> Drift</p>
+          <p><strong>E or F</strong> Hold Refreshable Turbo | <strong>SPACE</strong> Skill</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="race-screen" class="screen hidden">
+    <div id="game-canvas-container"></div>
+
+    <div class="race-hud-top">
+      <button id="btn-back-race" class="btn-back-hud" type="button">⬅ BACK</button>
+      <div class="hud-box">LAP <span id="hud-lap">1</span>/3</div>
+      <div class="hud-box">⏱️ <span id="hud-timer">02:00.0</span></div>
+      <div class="hud-box hud-title">DAWN CYNEL CRAZY KART — <span id="hud-race-status">GO!</span></div>
+      <div class="hud-box">🪙 +<span id="hud-session-coins">0</span></div>
+    </div>
+
+    <div id="hp-hud-box" class="hp-hud">
+      <div class="hp-label">❤️ KART HP <span id="hud-hp-val">100/100</span></div>
+      <div class="hp-track"><div id="hud-hp-bar" class="hp-fill" style="width: 100%"></div></div>
+    </div>
+
+    <div id="destroyed-revive-banner" class="destroyed-banner hidden">
+      💥 KART WRECKED! Press <strong>[R]</strong> for Shining Angel Revive!
+    </div>
+
+    <div id="skill-slot" class="skill-square-box">
+      <div class="skill-square-header">SKILL</div>
+      <div id="skill-icon" class="skill-icon">❓</div>
+      <div id="skill-name" class="skill-name">EMPTY</div>
+      <div class="skill-hint">[SPACE]</div>
+    </div>
+
+    <div class="minimap-wrap">
+      <canvas id="minimap-canvas" width="164" height="164"></canvas>
+      <div class="minimap-legend">MINIMAP • ⬜ FINISH</div>
+    </div>
+
+    <div class="race-hud-bottom">
+      <div class="turbo-box">
+        <div class="turbo-label">⚡ TURBO [E / F] <span id="hud-turbo-pct">100%</span></div>
+        <div class="turbo-track"><div id="hud-turbo-bar" class="turbo-fill" style="width: 100%"></div></div>
+      </div>
+      <div class="speed-box"><span id="hud-speed">0</span> KM/H</div>
+    </div>
+
+    <div id="quit-confirm-modal" class="confirm-modal hidden">
+      <div class="confirm-card">
+        <h3>are you sure to quit the game?</h3>
+        <div class="confirm-actions">
+          <button id="btn-quit-yes" class="btn-confirm-yes" type="button">YES</button>
+          <button id="btn-quit-no" class="btn-confirm-no" type="button">NO</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="countdown-overlay" class="countdown hidden">3</div>
+
+    <div id="results-modal" class="results-modal hidden">
+      <div class="results-card">
+        <h2 id="winner-banner">🏆 RACE FINISHED!</h2>
+        <div id="results-list" class="results-list"></div>
+        <p id="coins-earned-summary" class="coins-summary"></p>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
