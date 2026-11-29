@@ -270,16 +270,24 @@
 
     <div id="touch-controls-layer" aria-label="Touch driving controls">
       <div class="touch-pad-left">
-        <button id="touch-steer-left" class="touch-btn" type="button" aria-label="Steer Left">◀</button>
-        <button id="touch-steer-right" class="touch-btn" type="button" aria-label="Steer Right">▶</button>
+        <div id="touch-joystick-zone" class="joystick-zone" aria-label="Steering Joystick">
+          <div id="touch-joystick-base" class="joystick-base">
+            <div id="touch-joystick-thumb" class="joystick-thumb"></div>
+          </div>
+        </div>
+        <div class="touch-dpad-fallback">
+          <button id="touch-steer-left" class="touch-btn" type="button" aria-label="Steer Left">◀</button>
+          <button id="touch-steer-right" class="touch-btn" type="button" aria-label="Steer Right">▶</button>
+        </div>
       </div>
+
       <div class="touch-pad-right">
+        <button id="touch-turbo" class="touch-btn btn-turbo" type="button">⚡ TURBO</button>
+        <button id="touch-skill" class="touch-btn btn-skill" type="button">🔥 SKILL</button>
         <button id="touch-drift" class="touch-btn" type="button">DRIFT</button>
-        <button id="touch-turbo" class="touch-btn" type="button">TURBO</button>
         <button id="touch-brake" class="touch-btn" type="button">BRAKE</button>
-        <button id="touch-gas" class="touch-btn" type="button">GAS</button>
-        <button id="touch-skill" class="touch-btn" type="button">SKILL</button>
-        <button id="touch-revive" class="touch-btn" type="button">REVIVE</button>
+        <button id="touch-gas" class="touch-btn btn-gas" type="button">GAS</button>
+        <button id="touch-revive" class="touch-btn btn-revive" type="button">REVIVE</button>
       </div>
     </div>
 
