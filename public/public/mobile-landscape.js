@@ -1,13 +1,12 @@
 (function () {
   "use strict";
 
-  const state = {
-    steerX: 0,       // -1 (left) to +1 (right)
-    throttleY: 0,    // -1 (up/forward) to +1 (down/back)
-    steerLeft: false,
-    steerRight: false,
+  const controlState = {
+    mode: "offline", // "offline" | "online"
     gas: false,
     brake: false,
+    steerLeft: false,
+    steerRight: false,
     drift: false,
     turbo: false,
     skill: false,
@@ -16,27 +15,19 @@
     dismissedRotate: false
   };
 
-  window.mobileControls = state;
-  window.touchInput = state;
+  window.mobileControls = controlState;
+  window.touchInput = controlState;
 
-  function isTabletOrPhone() {
-    const touchCapable =
+  function detectDevice() {
+    const isTouch =
       "ontouchstart" in window ||
       (navigator.maxTouchPoints && navigator.maxTouchPoints > 0) ||
       window.matchMedia("(pointer: coarse)").matches ||
-      window.matchMedia("(any-pointer: coarse)").matches;
+      window.matchMedia("(any-pointer: coarse)").matches ||
+      window.innerWidth <= 1280;
 
-    const smallOrTabletViewport =
-      Math.min(window.innerWidth, window.innerHeight) <= 950 ||
-      window.innerWidth <= 1366;
-
-    return Boolean(touchCapable && smallOrTabletViewport) || window.innerWidth <= 1024;
-  }
-
-  function applyDeviceClass() {
-    const active = isTabletOrPhone();
-    document.body.classList.toggle("is-touch-device", active);
-    document.documentElement.classList.toggle("is-touch-device", active);
+    document.body.classList.toggle("is-touch-device", Boolean(isTouch));
+    document.documentElement.classList.toggle("is-touch-device", Boolean(isTouch));
   }
 
   function updateOrientationOverlay() {
@@ -44,32 +35,18 @@
     if (!overlay) return;
 
     const isPortrait = window.innerHeight > window.innerWidth;
-    const isPhoneOrSmallTablet = Math.min(window.innerWidth, window.innerHeight) <= 768;
-    const shouldShow =
+    const isPhoneOrTablet = Math.min(window.innerWidth, window.innerHeight) <= 820;
+    const show =
       isPortrait &&
-      isPhoneOrSmallTablet &&
-      !state.forceLandscape &&
-      !state.dismissedRotate;
+      isPhoneOrTablet &&
+      !controlState.forceLandscape &&
+      !controlState.dismissedRotate;
 
-    overlay.classList.toggle("active", shouldShow);
+    overlay.classList.toggle("active", show);
   }
 
-  function emitKey(code, key, isDown) {
-    const type = isDown ? "keydown" : "keyup";
-    const opts = {
-      code,
-      key,
-      keyCode: getKeyCode(code),
-      which: getKeyCode(code),
-      bubbles: true,
-      cancelable: true
-    };
-    window.dispatchEvent(new KeyboardEvent(type, opts));
-    document.dispatchEvent(new KeyboardEvent(type, opts));
-  }
-
-  function getKeyCode(code) {
-    const map = {
+  function keyCodeFor(code) {
+    const codes = {
       ArrowUp: 38,
       ArrowDown: 40,
       ArrowLeft: 37,
@@ -79,219 +56,136 @@
       KeyA: 65,
       KeyD: 68,
       ShiftLeft: 16,
+      ShiftRight: 16,
       KeyE: 69,
       KeyF: 70,
       Space: 32,
       KeyR: 82
     };
-    return map[code] || 0;
+    return codes[code] || 0;
   }
 
-  function bindHoldButton(id, primaryCode, primaryKey, secondaryCode, secondaryKey, onState) {
-    const btn = document.getElementById(id);
-    if (!btn) return;
-
-    let isHeld = false;
-
-    const start = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (isHeld) return;
-      isHeld = true;
-      btn.classList.add("pressed");
-      if (onState) onState(true);
-      emitKey(primaryCode, primaryKey, true);
-      if (secondaryCode) emitKey(secondaryCode, secondaryKey, true);
+  function fireKey(code, key, down) {
+    const eventInit = {
+      code,
+      key,
+      keyCode: keyCodeFor(code),
+      which: keyCodeFor(code),
+      bubbles: true,
+      cancelable: true
     };
+    const type = down ? "keydown" : "keyup";
+    window.dispatchEvent(new KeyboardEvent(type, eventInit));
+    document.dispatchEvent(new KeyboardEvent(type, eventInit));
+  }
 
-    const end = (e) => {
+  function updateJoystickKnob() {
+    const knob = document.getElementById("touch-joystick-thumb");
+    if (!knob) return;
+
+    let x = 0;
+    let y = 0;
+    if (controlState.steerLeft) x -= 10;
+    if (controlState.steerRight) x += 10;
+    if (controlState.gas) y -= 10;
+    if (controlState.brake) y += 10;
+
+    knob.style.transform = `translate(${x}px, ${y}px)`;
+  }
+
+  function bindHoldControl(id, primaryCode, primaryKey, altCode, altKey, setter) {
+    const el = document.getElementById(id);
+    if (!el) return;
+
+    let active = false;
+
+    const onPress = (e) => {
       if (e) {
         e.preventDefault();
         e.stopPropagation();
       }
-      if (!isHeld) return;
-      isHeld = false;
-      btn.classList.remove("pressed");
-      if (onState) onState(false);
-      emitKey(primaryCode, primaryKey, false);
-      if (secondaryCode) emitKey(secondaryCode, secondaryKey, false);
+      if (active) return;
+      active = true;
+      el.classList.add("pressed");
+      if (setter) setter(true);
+      updateJoystickKnob();
+      fireKey(primaryCode, primaryKey, true);
+      if (altCode) fireKey(altCode, altKey, true);
     };
 
-    btn.addEventListener("pointerdown", start, { passive: false });
-    btn.addEventListener("pointerup", end, { passive: false });
-    btn.addEventListener("pointercancel", end, { passive: false });
-    btn.addEventListener("lostpointercapture", end, { passive: false });
-
-    btn.addEventListener("touchstart", start, { passive: false });
-    btn.addEventListener("touchend", end, { passive: false });
-    btn.addEventListener("touchcancel", end, { passive: false });
-  }
-
-  function bindSkillOrReviveButton(id, code, key, propName) {
-    const btn = document.getElementById(id);
-    if (!btn) return;
-
-    let triggeredThisPress = false;
-
-    const press = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (triggeredThisPress) return;
-      triggeredThisPress = true;
-      state[propName] = true;
-      btn.classList.add("pressed");
-      emitKey(code, key, true);
-    };
-
-    const release = (e) => {
+    const onRelease = (e) => {
       if (e) {
         e.preventDefault();
         e.stopPropagation();
       }
-      if (!triggeredThisPress) return;
-      triggeredThisPress = false;
-      state[propName] = false;
-      btn.classList.remove("pressed");
-      emitKey(code, key, false);
+      if (!active) return;
+      active = false;
+      el.classList.remove("pressed");
+      if (setter) setter(false);
+      updateJoystickKnob();
+      fireKey(primaryCode, primaryKey, false);
+      if (altCode) fireKey(altCode, altKey, false);
     };
 
-    btn.addEventListener("pointerdown", press, { passive: false });
-    btn.addEventListener("pointerup", release, { passive: false });
-    btn.addEventListener("pointercancel", release, { passive: false });
-    btn.addEventListener("lostpointercapture", release, { passive: false });
+    el.addEventListener("pointerdown", onPress, { passive: false });
+    el.addEventListener("pointerup", onRelease, { passive: false });
+    el.addEventListener("pointercancel", onRelease, { passive: false });
+    el.addEventListener("lostpointercapture", onRelease, { passive: false });
 
-    btn.addEventListener("touchstart", press, { passive: false });
-    btn.addEventListener("touchend", release, { passive: false });
-    btn.addEventListener("touchcancel", release, { passive: false });
+    el.addEventListener("touchstart", onPress, { passive: false });
+    el.addEventListener("touchend", onRelease, { passive: false });
+    el.addEventListener("touchcancel", onRelease, { passive: false });
   }
 
-  function initJoystick() {
-    const zone = document.getElementById("touch-joystick-zone");
-    const base = document.getElementById("touch-joystick-base");
-    const thumb = document.getElementById("touch-joystick-thumb");
-    if (!zone || !base || !thumb) return;
+  function bindSkillReleaseControl(id, code, key, flagName) {
+    const el = document.getElementById(id);
+    if (!el) return;
 
-    const maxRadius = 34;
-    let activePointerId = null;
-    let centerX = 0;
-    let centerY = 0;
+    let pressed = false;
+    let releaseTimer = null;
 
-    let leftOn = false;
-    let rightOn = false;
-    let gasOn = false;
-    let brakeOn = false;
-
-    function syncAxes(nx, ny) {
-      const deadzone = 0.22;
-      const wantLeft = nx < -deadzone;
-      const wantRight = nx > deadzone;
-      const wantGas = ny < -deadzone;
-      const wantBrake = ny > deadzone;
-
-      state.steerLeft = wantLeft;
-      state.steerRight = wantRight;
-      state.gas = wantGas;
-      state.brake = wantBrake;
-
-      if (wantLeft !== leftOn) {
-        leftOn = wantLeft;
-        emitKey("ArrowLeft", "ArrowLeft", wantLeft);
-        emitKey("KeyA", "a", wantLeft);
+    const releaseNow = () => {
+      if (releaseTimer) {
+        clearTimeout(releaseTimer);
+        releaseTimer = null;
       }
-      if (wantRight !== rightOn) {
-        rightOn = wantRight;
-        emitKey("ArrowRight", "ArrowRight", wantRight);
-        emitKey("KeyD", "d", wantRight);
-      }
-      if (wantGas !== gasOn) {
-        gasOn = wantGas;
-        emitKey("ArrowUp", "ArrowUp", wantGas);
-        emitKey("KeyW", "w", wantGas);
-      }
-      if (wantBrake !== brakeOn) {
-        brakeOn = wantBrake;
-        emitKey("ArrowDown", "ArrowDown", wantBrake);
-        emitKey("KeyS", "s", wantBrake);
-      }
-    }
+      if (!pressed) return;
+      pressed = false;
+      controlState[flagName] = false;
+      el.classList.remove("pressed");
+      fireKey(code, key, false);
+    };
 
-    function resetThumb() {
-      activePointerId = null;
-      state.steerX = 0;
-      state.throttleY = 0;
-      thumb.style.transform = "translate(0px, 0px)";
-      syncAxes(0, 0);
-    }
-
-    function updatePosition(clientX, clientY) {
-      let dx = clientX - centerX;
-      let dy = clientY - centerY;
-      const dist = Math.hypot(dx, dy);
-
-      if (dist > maxRadius) {
-        dx = (dx / dist) * maxRadius;
-        dy = (dy / dist) * maxRadius;
-      }
-
-      thumb.style.transform = `translate(${dx}px, ${dy}px)`;
-      const nx = dx / maxRadius;
-      const ny = dy / maxRadius;
-      state.steerX = nx;
-      state.throttleY = ny;
-      syncAxes(nx, ny);
-    }
-
-    zone.addEventListener(
-      "pointerdown",
-      (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (activePointerId !== null) return;
-        activePointerId = e.pointerId;
-        try {
-          zone.setPointerCapture(activePointerId);
-        } catch (_) {}
-
-        const rect = base.getBoundingClientRect();
-        centerX = rect.left + rect.width / 2;
-        centerY = rect.top + rect.height / 2;
-        updatePosition(e.clientX, e.clientY);
-      },
-      { passive: false }
-    );
-
-    zone.addEventListener(
-      "pointermove",
-      (e) => {
-        if (e.pointerId !== activePointerId) return;
-        e.preventDefault();
-        e.stopPropagation();
-        updatePosition(e.clientX, e.clientY);
-      },
-      { passive: false }
-    );
-
-    const finishDrag = (e) => {
-      if (e && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+    const pressNow = (e) => {
       if (e) {
         e.preventDefault();
         e.stopPropagation();
       }
-      resetThumb();
+      releaseNow();
+      pressed = true;
+      controlState[flagName] = true;
+      el.classList.add("pressed");
+      fireKey(code, key, true);
+
+      // Auto-release after 140ms so skills/revives trigger & release cleanly even on quick taps
+      releaseTimer = setTimeout(releaseNow, 140);
     };
 
-    zone.addEventListener("pointerup", finishDrag, { passive: false });
-    zone.addEventListener("pointercancel", finishDrag, { passive: false });
-    zone.addEventListener("lostpointercapture", resetThumb);
+    el.addEventListener("pointerdown", pressNow, { passive: false });
+    el.addEventListener("pointerup", releaseNow, { passive: false });
+    el.addEventListener("pointercancel", releaseNow, { passive: false });
+    el.addEventListener("touchstart", pressNow, { passive: false });
+    el.addEventListener("touchend", releaseNow, { passive: false });
+    el.addEventListener("touchcancel", releaseNow, { passive: false });
   }
 
-  function initRotationControls() {
+  function bindRotationModal() {
     const forceBtn = document.getElementById("btn-force-landscape");
     const dismissBtn = document.getElementById("btn-dismiss-rotate");
 
     if (forceBtn) {
       forceBtn.addEventListener("click", async () => {
-        state.forceLandscape = true;
+        controlState.forceLandscape = true;
         try {
           if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
             await document.documentElement.requestFullscreen();
@@ -306,64 +200,64 @@
 
     if (dismissBtn) {
       dismissBtn.addEventListener("click", () => {
-        state.dismissedRotate = true;
+        controlState.dismissedRotate = true;
         updateOrientationOverlay();
       });
     }
   }
 
-  function initAll() {
-    applyDeviceClass();
+  function init() {
+    detectDevice();
     updateOrientationOverlay();
-    initJoystick();
-    initRotationControls();
+    bindRotationModal();
 
-    bindHoldButton("touch-steer-left", "ArrowLeft", "ArrowLeft", "KeyA", "a", (v) => {
-      state.steerLeft = v;
-      state.steerX = v ? -1 : 0;
+    // Arrow Joystick (Up = Gas, Down = Brake, Left = Steer Left, Right = Steer Right)
+    bindHoldControl("joy-btn-up", "ArrowUp", "ArrowUp", "KeyW", "w", (v) => {
+      controlState.gas = v;
+    });
+    bindHoldControl("joy-btn-down", "ArrowDown", "ArrowDown", "KeyS", "s", (v) => {
+      controlState.brake = v;
+    });
+    bindHoldControl("joy-btn-left", "ArrowLeft", "ArrowLeft", "KeyA", "a", (v) => {
+      controlState.steerLeft = v;
+    });
+    bindHoldControl("joy-btn-right", "ArrowRight", "ArrowRight", "KeyD", "d", (v) => {
+      controlState.steerRight = v;
     });
 
-    bindHoldButton("touch-steer-right", "ArrowRight", "ArrowRight", "KeyD", "d", (v) => {
-      state.steerRight = v;
-      state.steerX = v ? 1 : 0;
+    // Right-side action buttons
+    bindHoldControl("touch-gas", "ArrowUp", "ArrowUp", "KeyW", "w", (v) => {
+      controlState.gas = v;
+    });
+    bindHoldControl("touch-brake", "ArrowDown", "ArrowDown", "KeyS", "s", (v) => {
+      controlState.brake = v;
+    });
+    bindHoldControl("touch-drift", "ShiftLeft", "Shift", null, null, (v) => {
+      controlState.drift = v;
+    });
+    bindHoldControl("touch-turbo", "KeyE", "e", "KeyF", "f", (v) => {
+      controlState.turbo = v;
     });
 
-    bindHoldButton("touch-gas", "ArrowUp", "ArrowUp", "KeyW", "w", (v) => {
-      state.gas = v;
-      state.throttleY = v ? -1 : 0;
-    });
-
-    bindHoldButton("touch-brake", "ArrowDown", "ArrowDown", "KeyS", "s", (v) => {
-      state.brake = v;
-      state.throttleY = v ? 1 : 0;
-    });
-
-    bindHoldButton("touch-drift", "ShiftLeft", "Shift", null, null, (v) => {
-      state.drift = v;
-    });
-
-    bindHoldButton("touch-turbo", "KeyE", "e", "KeyF", "f", (v) => {
-      state.turbo = v;
-    });
-
-    bindSkillOrReviveButton("touch-skill", "Space", " ", "skill");
-    bindSkillOrReviveButton("touch-revive", "KeyR", "r", "revive");
+    // Skill & Revive with clean release
+    bindSkillReleaseControl("touch-skill", "Space", " ", "skill");
+    bindSkillReleaseControl("touch-revive", "KeyR", "r", "revive");
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initAll);
+    document.addEventListener("DOMContentLoaded", init);
   } else {
-    initAll();
+    init();
   }
 
   window.addEventListener("resize", () => {
-    applyDeviceClass();
+    detectDevice();
     updateOrientationOverlay();
   });
 
   window.addEventListener("orientationchange", () => {
     setTimeout(() => {
-      applyDeviceClass();
+      detectDevice();
       updateOrientationOverlay();
     }, 120);
   });
