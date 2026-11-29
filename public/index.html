@@ -180,7 +180,7 @@
       <section class="panel lobby-panel">
         <div class="panel-header-row">
           <h2>RACE SETUP &amp; LOBBY</h2>
-          <span class="live-tag">ONLINE / SOLO</span>
+          <span class="live-tag" id="mode-status-tag">ONLINE / SOLO</span>
         </div>
 
         <div class="map-selector-box">
@@ -200,9 +200,14 @@
           </select>
         </div>
 
+        <div class="mode-switch-row">
+          <button id="btn-play-offline" class="btn-mode-offline" type="button">🤖 PLAY OFFLINE</button>
+          <button id="btn-play-online" class="btn-mode-online" type="button">🌐 PLAY ONLINE</button>
+        </div>
+
         <div id="lobby-join-controls">
           <button id="btn-create-room" class="btn-primary">+ CREATE RACE ROOM</button>
-          <div class="divider">OR JOIN FRIEND</div>
+          <div class="divider">OR JOIN FRIEND (INVITED ONLY)</div>
           <div class="join-row">
             <input id="room-code-input" type="text" maxlength="6" placeholder="CODE (E.G. A7K2)" />
             <button id="btn-join-room" class="btn-secondary">JOIN</button>
@@ -213,6 +218,10 @@
         <div id="lobby-room-view" class="hidden">
           <div class="room-code-banner">
             ROOM CODE: <strong id="display-room-code">----</strong>
+          </div>
+          <div id="invite-link-box" class="invite-box hidden">
+            <span id="invite-status-text">Invited players only • No bots</span>
+            <button id="btn-copy-invite" class="btn-copy-invite" type="button">COPY INVITE</button>
           </div>
           <ul id="room-player-list" class="player-list"></ul>
           <button id="btn-ready" class="btn-ready">READY TO RACE!</button>
@@ -270,23 +279,23 @@
 
     <div id="touch-controls-layer" aria-label="Touch driving controls">
       <div class="touch-pad-left">
-        <div id="touch-joystick-zone" class="joystick-zone" aria-label="Steering Joystick">
-          <div id="touch-joystick-base" class="joystick-base">
-            <div id="touch-joystick-thumb" class="joystick-thumb"></div>
+        <div id="touch-joystick-zone" class="arrow-joystick-pad" aria-label="Arrow Joystick">
+          <button id="joy-btn-up" class="joy-arrow-btn joy-up" type="button" aria-label="Up / Gas">▲</button>
+          <div class="joy-middle-row">
+            <button id="joy-btn-left" class="joy-arrow-btn joy-left" type="button" aria-label="Left / Steer Left">◀</button>
+            <div id="touch-joystick-thumb" class="joy-center-knob">✦</div>
+            <button id="joy-btn-right" class="joy-arrow-btn joy-right" type="button" aria-label="Right / Steer Right">▶</button>
           </div>
-        </div>
-        <div class="touch-dpad-fallback">
-          <button id="touch-steer-left" class="touch-btn" type="button" aria-label="Steer Left">◀</button>
-          <button id="touch-steer-right" class="touch-btn" type="button" aria-label="Steer Right">▶</button>
+          <button id="joy-btn-down" class="joy-arrow-btn joy-down" type="button" aria-label="Down / Brake">▼</button>
         </div>
       </div>
 
       <div class="touch-pad-right">
+        <button id="touch-gas" class="touch-btn btn-gas" type="button">GAS</button>
+        <button id="touch-brake" class="touch-btn btn-brake" type="button">BRAKE</button>
+        <button id="touch-drift" class="touch-btn btn-drift" type="button">DRIFT</button>
         <button id="touch-turbo" class="touch-btn btn-turbo" type="button">⚡ TURBO</button>
         <button id="touch-skill" class="touch-btn btn-skill" type="button">🔥 SKILL</button>
-        <button id="touch-drift" class="touch-btn" type="button">DRIFT</button>
-        <button id="touch-brake" class="touch-btn" type="button">BRAKE</button>
-        <button id="touch-gas" class="touch-btn btn-gas" type="button">GAS</button>
         <button id="touch-revive" class="touch-btn btn-revive" type="button">REVIVE</button>
       </div>
     </div>
@@ -314,7 +323,8 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
-  <script src="game.js"></script>
   <script src="mobile-landscape.js"></script>
+  <script src="offline-online-bridge.js"></script>
+  <script src="game.js"></script>
 </body>
 </html>
