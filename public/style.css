@@ -1,4 +1,4 @@
-css_content = """* {
+* {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -1094,9 +1094,3 @@ body.is-touch-device #race-screen:not(.hidden) #touch-controls-layer {
     grid-column: auto;
   }
 }
-"""
-
-with open("style.css", "w", encoding="utf-8") as f:
-    f.write(css_content)
-
-print("Saved responsive landscape style.css successfully.")
