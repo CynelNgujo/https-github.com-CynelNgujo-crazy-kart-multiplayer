@@ -1,3 +1,7 @@
+
+
+
+
 const socket = typeof io === 'function' ? io() : {
   on: () => {},
   emit: () => {}
@@ -98,6 +102,74 @@ let onlinePlayersCount = 1;
 let openMicEnabled = false;
 let micStreamRef = null;
 let worldChatMessages = [];
+
+// Dawn Cynel Crazy Kart: responsive layout and device-aware rendering safeguards.
+function applyGameResponsiveFixes() {
+  if (document.getElementById('dawn-game-responsive-fixes')) return;
+  const style = document.createElement('style');
+  style.id = 'dawn-game-responsive-fixes';
+  style.textContent = `
+    #race-screen { position: relative; isolation: isolate; overflow: hidden; width: 100%; max-width: 100%; }
+    #game-canvas-container { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; z-index: 0; }
+    #game-canvas-container canvas { display:block; width:100% !important; height:100% !important; max-width:100%; touch-action:none; }
+    #race-screen #game-canvas-container { z-index: 0; }
+    #race-screen #touch-controls-layer, #race-screen #hamburger-menu-wrapper, #race-screen #left-rear-mirror, #race-screen #skill-impact-cam { z-index: 30; }
+    #hud-hp-bar, #hud-hp-val, #hud-health, #hud-health-bar, .health-bar, .hp-bar, .health-meter, .hud-health, [data-hud="health"] { display:none !important; }
+    #dawn-cynel-info-card { width:calc(100% - 24px); box-sizing:border-box; overflow:hidden; }
+    #dawn-cynel-info-card > div:first-child { overflow-wrap:anywhere; word-break:normal; line-height:1.25; }
+    #world-chat-drawer, #world-chat-drawer * { box-sizing:border-box; min-width:0; }
+    #world-chat-drawer { width:min(340px, calc(100vw - 24px)) !important; max-width:calc(100vw - 24px) !important; }
+    #world-chat-drawer > div:last-child { display:flex; width:100%; gap:6px; align-items:stretch; }
+    #world-chat-input { flex:1 1 0; width:0; min-width:0; max-width:100%; }
+    #btn-send-chat { flex:0 0 auto; min-width:54px; padding-left:9px !important; padding-right:9px !important; }
+    #joy-btn-left, #joy-btn-right { min-width:58px !important; min-height:58px !important; width:58px !important; height:58px !important; font-size:24px !important; touch-action:none; }
+    @media (max-width: 700px) {
+      #race-screen { min-height:100svh; height:100svh; }
+      #game-canvas-container { height:100svh; }
+      #dawn-cynel-info-card { max-width:calc(100% - 16px); padding:10px 12px !important; }
+      #dawn-cynel-info-card > div:first-child { font-size:clamp(12px, 3.5vw, 14px) !important; }
+      #world-chat-drawer { left:12px !important; right:12px !important; bottom:12px !important; width:auto !important; max-width:none !important; }
+      #world-chat-messages { max-height:30svh; }
+      #skill-impact-cam { width:120px !important; height:70px !important; }
+      #skill-impact-cam #skill-impact-cam-canvas { width:120px !important; height:70px !important; }
+      #left-rear-mirror { width:120px !important; height:70px !important; }
+      #left-rear-mirror #left-rear-mirror-canvas { width:120px !important; height:70px !important; }
+      #hamburger-menu-wrapper { right:8px !important; top:8px !important; }
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+let worldChatUnreadCount = 0;
+let lastWorldInviteAt = 0;
+let mobileFrameCounter = 0;
+function updateWorldChatNotification() {
+  const buttons = [document.getElementById('btn-open-chat'), document.getElementById('btn-race-chat-toggle')].filter(Boolean);
+  buttons.forEach(btn => {
+    const base = btn.id === 'btn-open-chat' ? '💬 Chat & Invites' : '💬 Chat';
+    btn.textContent = worldChatUnreadCount > 0 ? `${base} (${worldChatUnreadCount > 9 ? '9+' : worldChatUnreadCount})` : base;
+    btn.style.boxShadow = worldChatUnreadCount > 0 ? '0 0 0 2px #facc15, 0 0 14px rgba(250,204,21,.75)' : '';
+  });
+}
+function notifyIncomingWorldChat(sender, message) {
+  const drawer = document.getElementById('world-chat-drawer');
+  const isOpen = drawer && drawer.style.display !== 'none';
+  if (isOpen) return;
+  worldChatUnreadCount = Math.min(99, worldChatUnreadCount + 1);
+  updateWorldChatNotification();
+  try { playSoundCue('hit'); } catch (_) {}
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+    try { new Notification('Dawn Cynel Crazy Kart', { body: `${sender || 'A racer'}: ${String(message || '').slice(0, 100)}` }); } catch (_) {}
+  }
+}
+function toggleWorldChatDrawer() {
+  const drawer = document.getElementById('world-chat-drawer');
+  if (!drawer) return;
+  const willOpen = drawer.style.display === 'none' || !drawer.style.display;
+  drawer.style.display = willOpen ? 'block' : 'none';
+  if (willOpen) { worldChatUnreadCount = 0; updateWorldChatNotification(); }
+}
+
 
 function isPointSafeFromRoad(x, z, clearance = ROAD_HALF_WIDTH + 24) {
   if (!Array.isArray(trackSamples) || !trackSamples.length) return true;
@@ -1050,12 +1122,14 @@ function joinRoomByCodeDirect(rawCode) {
 }
 
 function extractInviteCodeFromText(text) {
-  const match = String(text || '').match(/\b([A-Z0-9]{4,10})\b/i);
+  const raw = String(text || '').trim();
+  if (!raw) return null;
+  const contextual = raw.match(/(?:room\s*code|join(?:\s+my)?\s+game|invite(?:\s+code)?)\s*[:#-]?\s*([A-Z0-9]{4,10})/i);
+  const standalone = raw.match(/^(?=.*\d)([A-Z0-9]{4,10})$/i);
+  const match = contextual || standalone;
   if (!match) return null;
   const candidate = match[1].toUpperCase();
-  if (candidate === 'ONLINE' || candidate === 'ROOM' || candidate === 'CODE' || candidate === 'JOIN') {
-    return null;
-  }
+  if (['ONLINE', 'ROOM', 'CODE', 'JOIN', 'INVITE', 'HELLO', 'THANKS'].includes(candidate)) return null;
   return candidate;
 }
 
@@ -1140,6 +1214,15 @@ function sendWorldChatMessage() {
 
   const senderName = getActiveRacerName();
   const detectedCode = extractInviteCodeFromText(text);
+  const looksLikeInvite = Boolean(detectedCode) || /\b(invite|join my game|room code)\b/i.test(text);
+  const now = Date.now();
+  if (looksLikeInvite && now - lastWorldInviteAt < 5000) {
+    const remaining = Math.ceil((5000 - (now - lastWorldInviteAt)) / 1000);
+    const status = document.getElementById('world-chat-input');
+    if (status) { status.placeholder = `Please wait ${remaining}s before another invite`; setTimeout(() => { if (status.isConnected) status.placeholder = 'Chat or paste room code...'; }, 1600); }
+    return;
+  }
+  if (looksLikeInvite) lastWorldInviteAt = now;
   pushWorldChatMessage(senderName, text, detectedCode);
 
   socket.emit('worldChat', {
@@ -1152,6 +1235,7 @@ function sendWorldChatMessage() {
 }
 
 function ensureChatAndMicUI() {
+  applyGameResponsiveFixes();
   const homeScreen = document.getElementById('homepage-screen');
   if (homeScreen && !document.getElementById('lobby-social-bar')) {
     const bar = document.createElement('div');
@@ -1185,10 +1269,9 @@ function ensureChatAndMicUI() {
       toggleOpenMic();
     });
 
-    bindDualPress(document.getElementById('btn-open-chat'), () => {
-      const drawer = document.getElementById('world-chat-drawer');
-      if (!drawer) return;
-      drawer.style.display = drawer.style.display === 'none' ? 'block' : 'none';
+    document.getElementById('btn-open-chat')?.addEventListener('click', e => {
+      e.preventDefault();
+      toggleWorldChatDrawer();
     });
   }
 
@@ -1198,10 +1281,11 @@ function ensureChatAndMicUI() {
     drawer.style.cssText = `
       display: none;
       position: fixed;
+      box-sizing: border-box;
       bottom: 16px;
       left: 16px;
-      width: 280px;
-      max-width: calc(100vw - 32px);
+      width: min(340px, calc(100vw - 24px));
+      max-width: calc(100vw - 24px);
       z-index: 98;
       background: rgba(15, 23, 42, 0.97);
       border: 2px solid #38bdf8;
@@ -1217,18 +1301,20 @@ function ensureChatAndMicUI() {
         <button id="btn-close-chat" type="button" style="border:none; background:#334155; color:#fff; border-radius:6px; padding:2px 7px; font-weight:800; cursor:pointer; touch-action:manipulation;">✕</button>
       </div>
       <div id="world-chat-messages" style="height:145px; overflow-y:auto; margin-bottom:8px; padding-right:2px;"></div>
-      <div style="display:flex; gap:6px;">
-        <input id="world-chat-input" type="text" placeholder="Chat or paste room code..." style="flex:1; padding:7px 9px; border-radius:8px; border:1px solid #475569; background:#0f172a; color:#fff; font-size:12px;" />
-        <button id="btn-send-chat" type="button" style="padding:7px 11px; border-radius:8px; border:none; background:#16a34a; color:#fff; font-weight:800; font-size:12px; cursor:pointer; touch-action:manipulation;">Send</button>
+      <div style="display:flex; gap:6px; width:100%; min-width:0; box-sizing:border-box; align-items:stretch;">
+        <input id="world-chat-input" type="text" placeholder="Chat or paste room code..." style="box-sizing:border-box; flex:1 1 0; width:0; min-width:0; max-width:100%; padding:7px 9px; border-radius:8px; border:1px solid #475569; background:#0f172a; color:#fff; font-size:12px;" />
+        <button id="btn-send-chat" type="button" style="box-sizing:border-box; flex:0 0 auto; min-width:54px; padding:7px 9px; border-radius:8px; border:none; background:#16a34a; color:#fff; font-weight:800; font-size:12px; cursor:pointer; touch-action:manipulation;">Send</button>
       </div>
     `;
     document.body.appendChild(drawer);
 
-    bindDualPress(document.getElementById('btn-close-chat'), () => {
+    document.getElementById('btn-close-chat')?.addEventListener('click', e => {
+      e.preventDefault();
       drawer.style.display = 'none';
     });
 
-    bindDualPress(document.getElementById('btn-send-chat'), () => {
+    document.getElementById('btn-send-chat')?.addEventListener('click', e => {
+      e.preventDefault();
       sendWorldChatMessage();
     });
 
@@ -1242,6 +1328,7 @@ function ensureChatAndMicUI() {
 
   updateOnlinePlayerCountDisplay();
   updateMicButtonVisual();
+  updateWorldChatNotification();
   renderWorldChatMessages();
 }
 
@@ -1341,7 +1428,7 @@ function ensureDawnCynelAndMenuUI() {
     `;
     card.innerHTML = `
       <div style="font-weight: 800; font-size: 14.5px; color: #38bdf8; margin-bottom: 3px;">
-        🏎️ Dawn Cynel Crazy Kart — Bots &amp; Online Rooms
+        Dawn Cynel Crazy Kart — Bots &amp; Online Rooms
       </div>
       <div style="font-size: 12px; color: #e2e8f0; line-height: 1.4;">
         Set your name, customize parts and paint for free, and choose <strong>Play with Bots</strong> or <strong>Play Online</strong>.
@@ -1459,10 +1546,9 @@ function ensureDawnCynelAndMenuUI() {
 
     raceScreen.appendChild(wrapper);
 
-    bindDualPress(document.getElementById('btn-race-chat-toggle'), () => {
-      const chatDrawer = document.getElementById('world-chat-drawer');
-      if (!chatDrawer) return;
-      chatDrawer.style.display = chatDrawer.style.display === 'none' ? 'block' : 'none';
+    document.getElementById('btn-race-chat-toggle')?.addEventListener('click', e => {
+      e.preventDefault();
+      toggleWorldChatDrawer();
     });
 
     const toggleBtn = document.getElementById('btn-hamburger-toggle');
@@ -1725,6 +1811,31 @@ function ensureSkillAndPaintShopUI() {
   });
 
   paintBox.innerHTML = '';
+  const colorHeading = document.createElement('div');
+  colorHeading.style.cssText = 'flex:1 0 100%; color:#f8fafc; font-size:12px; font-weight:900; margin:4px 0 2px;';
+  colorHeading.textContent = 'KART BODY COLORS';
+  paintBox.appendChild(colorHeading);
+  Object.entries(KART_SKINS).forEach(([key, cfg]) => {
+    const active = playerProfile.equippedSkin === key;
+    const colorBtn = document.createElement('button');
+    colorBtn.type = 'button';
+    colorBtn.style.cssText = `padding:8px 10px; border-radius:8px; border:2px solid ${active ? '#4ade80' : '#64748b'}; background:#1e293b; color:#fff; font-weight:800; cursor:pointer; display:flex; align-items:center; gap:7px;`;
+    const swatch = document.createElement('span');
+    swatch.style.cssText = `display:inline-block; width:16px; height:16px; border-radius:50%; background:#${cfg.body.toString(16).padStart(6,'0')}; border:1px solid rgba(255,255,255,.7);`;
+    colorBtn.appendChild(swatch);
+    colorBtn.appendChild(document.createTextNode(active ? `${cfg.name} ✓` : cfg.name));
+    colorBtn.addEventListener('click', () => {
+      playerProfile.equippedSkin = key;
+      saveProfile();
+      updateShopUI();
+      updatePreviewKartColor();
+    });
+    paintBox.appendChild(colorBtn);
+  });
+  const liveryHeading = document.createElement('div');
+  liveryHeading.style.cssText = 'flex:1 0 100%; color:#f8fafc; font-size:12px; font-weight:900; margin:8px 0 2px;';
+  liveryHeading.textContent = 'KART LIVERY DESIGNS';
+  paintBox.appendChild(liveryHeading);
   Object.entries(LIVERY_DESIGNS).forEach(([key, cfg]) => {
     const active = playerProfile.equippedLivery === key;
     const btn = document.createElement('button');
@@ -2236,6 +2347,7 @@ socket.on('onlineCount', count => {
 socket.on('worldChat', payload => {
   if (!payload || !payload.text) return;
   pushWorldChatMessage(payload.sender || 'Racer', payload.text, payload.inviteCode || null);
+  notifyIncomingWorldChat(payload.sender || 'Racer', payload.text);
 });
 
 socket.on('roomError', msg => {
@@ -2448,8 +2560,10 @@ function ensureSideMirrorAndImpactCamUI() {
   if (mirrorHost && typeof THREE !== 'undefined') {
     mirrorHost.innerHTML = '';
     mirrorCamera = new THREE.PerspectiveCamera(65, 152 / 88, 0.2, 700);
-    mirrorRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    mirrorRenderer.setSize(152, 88);
+    mirrorRenderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'low-power' });
+    const mirrorMobile = window.matchMedia('(max-width: 700px)').matches;
+    mirrorRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mirrorMobile ? 1 : 1.25));
+    mirrorRenderer.setSize(mirrorMobile ? 120 : 152, mirrorMobile ? 70 : 88);
     mirrorHost.appendChild(mirrorRenderer.domElement);
   }
 
@@ -2457,8 +2571,10 @@ function ensureSideMirrorAndImpactCamUI() {
   if (impactHost && typeof THREE !== 'undefined') {
     impactHost.innerHTML = '';
     impactCamera = new THREE.PerspectiveCamera(65, 152 / 88, 0.2, 700);
-    impactRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    impactRenderer.setSize(152, 88);
+    impactRenderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'low-power' });
+    const impactMobile = window.matchMedia('(max-width: 700px)').matches;
+    impactRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, impactMobile ? 1 : 1.25));
+    impactRenderer.setSize(impactMobile ? 120 : 152, impactMobile ? 70 : 88);
     impactHost.appendChild(impactRenderer.domElement);
   }
 }
@@ -2599,6 +2715,8 @@ function damageBotWithSkill(bot, dmg, isCritical = false) {
 function updateHpHUD() {
   const hpFill = document.getElementById('hud-hp-bar');
   const hpText = document.getElementById('hud-hp-val');
+  [hpFill, hpText, document.getElementById('hud-health'), document.getElementById('hud-health-bar')]
+    .filter(Boolean).forEach(el => { const wrap = el.closest('.stat-bar, .hud-bar, .health-bar, .hp-bar, .health-meter') || el; wrap.style.display = 'none'; });
   const pct = Math.max(0, Math.min(100, Math.round((kartState.hp / kartState.maxHp) * 100)));
   if (hpFill) hpFill.style.width = `${pct}%`;
   if (hpText) hpText.textContent = `${pct}%`;
@@ -2759,8 +2877,10 @@ function initMobileTouchControls() {
     layer.style.pointerEvents = 'auto';
   }
 
-  bindTouchControlHold(document.getElementById('joy-btn-up'), ['KeyW', 'ArrowUp']);
-  bindTouchControlHold(document.getElementById('joy-btn-down'), ['KeyS', 'ArrowDown']);
+  const upSteer = document.getElementById('joy-btn-up');
+  const downSteer = document.getElementById('joy-btn-down');
+  if (upSteer) upSteer.style.display = 'none';
+  if (downSteer) downSteer.style.display = 'none';
   bindTouchControlHold(document.getElementById('joy-btn-left'), ['KeyA', 'ArrowLeft']);
   bindTouchControlHold(document.getElementById('joy-btn-right'), ['KeyD', 'ArrowRight']);
 
@@ -3231,9 +3351,13 @@ function buildExpandableTrack(expanded) {
 
   const basePts = activeTheme.points || MAP_THEMES.space.points;
   const controlPoints = expanded
-    ? basePts.map(pt => new THREE.Vector3(pt.x * 1.18, 0, pt.z * 1.18))
+    ? basePts.map((pt, index) => new THREE.Vector3(
+        pt.x * 1.48 + Math.sin(index * 1.7) * 42,
+        0,
+        pt.z * 1.48 + Math.cos(index * 1.35) * 42
+      ))
     : basePts;
-  const segments = expanded ? 1200 : 1000;
+  const segments = expanded ? 1400 : 900;
 
   trackCurve = new THREE.CatmullRomCurve3(controlPoints, true, 'catmullrom', 0.5);
   trackSamples = [];
@@ -3631,6 +3755,7 @@ function spawnAIRacers(existingPlayerCount) {
 }
 
 function startRaceWorld(room) {
+  applyGameResponsiveFixes();
   if (animFrameId) {
     cancelAnimationFrame(animFrameId);
     animFrameId = null;
@@ -3660,21 +3785,22 @@ function startRaceWorld(room) {
   scene.background = new THREE.Color(activeTheme.skyMid);
   scene.fog = new THREE.FogExp2(activeTheme.fogColor, expanded ? 0.00085 : 0.001);
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-  camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 1200);
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const isMobileDevice = window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
+  const dpr = Math.min(window.devicePixelRatio || 1, isMobileDevice ? 0.9 : 1.35);
+  camera = new THREE.PerspectiveCamera(62, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 1200);
+  renderer = new THREE.WebGLRenderer({ antialias: !isMobileDevice, powerPreference: isMobileDevice ? 'low-power' : 'high-performance', alpha: false, stencil: false });
   renderer.setPixelRatio(dpr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = !isMobileDevice;
+  if (!isMobileDevice) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
 
   const sun = new THREE.DirectionalLight(0xffffff, 1.55);
   sun.position.set(70, 120, 55);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.castShadow = !isMobileDevice;
+  if (!isMobileDevice) sun.shadow.mapSize.set(768, 768);
   const hemi = new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 0.8);
   scene.add(sun, hemi);
 
@@ -4329,7 +4455,9 @@ let mirrorRenderSkip = 0;
 
 function renderMirrorAndImpactCameras(dt) {
   mirrorRenderSkip++;
-  if (myKart && mirrorRenderer && mirrorCamera && scene && mirrorRenderSkip % 2 === 0) {
+  const mobileView = window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
+  const renderEvery = mobileView ? 4 : 2;
+  if (myKart && mirrorRenderer && mirrorCamera && scene && mirrorRenderSkip % renderEvery === 0) {
     const backDirX = -Math.sin(kartState.rotation);
     const backDirZ = -Math.cos(kartState.rotation);
     mirrorCamera.position.set(
@@ -4361,6 +4489,8 @@ function renderMirrorAndImpactCameras(dt) {
       impactCamWaitingForHit = false;
       impactCamMaxTimer = 0;
       impactBox?.classList.add('hidden');
+      // Main chase camera remains authoritative; the skill camera is only a picture-in-picture view.
+      if (camera && myKart) camera.lookAt(myKart.position.x, myKart.position.y + 1.5, myKart.position.z);
     }
   } else {
     impactBox?.classList.add('hidden');
@@ -4461,7 +4591,9 @@ function animateRace() {
   }
 
   if (renderer && scene && camera) {
-    renderer.render(scene, camera);
+    const mobileRender = window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
+    mobileFrameCounter++;
+    if (!mobileRender || mobileFrameCounter % 2 === 0) renderer.render(scene, camera);
   }
 
   renderMirrorAndImpactCameras(dt);
@@ -4730,17 +4862,22 @@ function checkKartCollisions(dt) {
     const dy = Math.abs(myKart.position.y - other.position.y);
     const dist = Math.hypot(dx, dz);
 
-    if (dist < 3.0 && dy < 3.5) {
-      crashCooldown = 0.65;
+    if (dist < 4.4 && dy < 4.2) {
+      crashCooldown = 0.42;
       const nx = dist > 0.001 ? dx / dist : Math.sin(kartState.rotation);
       const nz = dist > 0.001 ? dz / dist : Math.cos(kartState.rotation);
 
-      myKart.position.x += nx * 1.4;
-      myKart.position.z += nz * 1.4;
-      kartState.vx = nx * 18;
-      kartState.vz = nz * 18;
-      kartState.verticalVel = 7.0;
-      kartState.speed = Math.max(24, kartState.speed * 0.85);
+      myKart.position.x += nx * 2.2;
+      myKart.position.z += nz * 2.2;
+      // Strong visible arcade-kart shove instead of allowing overlapping meshes to ghost through.
+      kartState.vx = nx * 30;
+      kartState.vz = nz * 30;
+      kartState.verticalVel = Math.max(kartState.verticalVel, 4.5);
+      kartState.speed = Math.max(18, kartState.speed * 0.68);
+      if (other.userData) {
+        other.position.x -= nx * 0.9;
+        other.position.z -= nz * 0.9;
+      }
 
       spawnEffectRing(
         (myKart.position.x + other.position.x) * 0.5,
@@ -5119,12 +5256,28 @@ function updateTrapsMissilesAndMeteors(dt) {
     const ud = ball.userData;
     ud.life -= dt;
 
-    const roadPt = getRoadPointAhead(ball.position, 4);
-    const toRoadYaw = Math.atan2(roadPt.x - ball.position.x, roadPt.z - ball.position.z);
-    const spd = Math.hypot(ud.vx, ud.vz) || 64;
-    ud.vx = THREE.MathUtils.lerp(ud.vx, Math.sin(toRoadYaw) * spd, Math.min(1, 5.5 * dt));
-    ud.vz = THREE.MathUtils.lerp(ud.vz, Math.cos(toRoadYaw) * spd, Math.min(1, 5.5 * dt));
-
+    const roadInfo = getClosestTrackSample(ball.position);
+    const roadSample = roadInfo.sample;
+    const spd = Math.max(28, Math.hypot(ud.vx, ud.vz));
+    // Gentle steering toward the track, without locking every ball into a straight line.
+    if (roadInfo.dist > ROAD_HALF_WIDTH * 0.72) {
+      const toRoadYaw = Math.atan2(roadSample.point.x - ball.position.x, roadSample.point.z - ball.position.z);
+      ud.vx = THREE.MathUtils.lerp(ud.vx, Math.sin(toRoadYaw) * spd, Math.min(1, 1.35 * dt));
+      ud.vz = THREE.MathUtils.lerp(ud.vz, Math.cos(toRoadYaw) * spd, Math.min(1, 1.35 * dt));
+    }
+    // Reflect from either side wall with a small random angle so each rebound feels different.
+    if (roadInfo.dist > ROAD_HALF_WIDTH - 2.0) {
+      const side = new THREE.Vector2(roadSample.right.x, roadSample.right.z).normalize();
+      const velocity = new THREE.Vector2(ud.vx, ud.vz);
+      const lateral = velocity.dot(side);
+      velocity.addScaledVector(side, -2 * lateral);
+      const jitter = (Math.random() - 0.5) * 0.42;
+      const cs = Math.cos(jitter), sn = Math.sin(jitter);
+      ud.vx = (velocity.x * cs - velocity.y * sn) * 0.88;
+      ud.vz = (velocity.x * sn + velocity.y * cs) * 0.88;
+      ball.position.x = roadSample.point.x + roadSample.right.x * Math.sign(ball.position.clone().sub(roadSample.point).dot(new THREE.Vector3(roadSample.right.x, 0, roadSample.right.z))) * (ROAD_HALF_WIDTH - 2.4);
+      ball.position.z = roadSample.point.z + roadSample.right.z * Math.sign(ball.position.clone().sub(roadSample.point).dot(new THREE.Vector3(roadSample.right.x, 0, roadSample.right.z))) * (ROAD_HALF_WIDTH - 2.4);
+    }
     ball.position.x += ud.vx * dt;
     ball.position.z += ud.vz * dt;
     ud.vy -= 34 * dt;
@@ -5140,7 +5293,11 @@ function updateTrapsMissilesAndMeteors(dt) {
         activeBouncingBalls.splice(i, 1);
         continue;
       }
-      ud.vy = 13.5;
+      ud.vy = 12.5 + Math.random() * 4.5;
+      const reboundAngle = (Math.random() - 0.5) * 0.75;
+      const oldVx = ud.vx, oldVz = ud.vz;
+      ud.vx = oldVx * Math.cos(reboundAngle) - oldVz * Math.sin(reboundAngle);
+      ud.vz = oldVx * Math.sin(reboundAngle) + oldVz * Math.cos(reboundAngle);
     }
 
     let hitEnemy = false;
@@ -5388,10 +5545,17 @@ function drawMinimap() {
 }
 
 window.addEventListener('resize', () => {
+  applyGameResponsiveFixes();
   if (!camera || !renderer) return;
-  camera.aspect = window.innerWidth / window.innerHeight;
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  const mobile = window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 0.9 : 1.35));
+  renderer.setSize(w, h);
+  if (mirrorRenderer) mirrorRenderer.setSize(mobile ? 120 : 152, mobile ? 70 : 88);
+  if (impactRenderer) impactRenderer.setSize(mobile ? 120 : 152, mobile ? 70 : 88);
 });
 
 function createBillboardPhotoTexture(imagePath) {
@@ -5472,7 +5636,8 @@ function addBillboardToTrack(imagePath, trackPositionT = 0.14) {
   backPhoto.position.set(0, 9.5, -0.25);
 
   boardGroup.add(leftPost, rightPost, backing, frontPhoto, backPhoto);
-  boardGroup.lookAt(s.point.x, by + 6.0, s.point.z);
+  // Face the racing line so drivers see the photo board as they approach.
+  boardGroup.lookAt(s.point.x, by + 9.5, s.point.z);
   scene.add(boardGroup);
   return boardGroup;
 }
