@@ -1,10 +1,3 @@
-
-
-
-
-
-
-
 const socket = typeof io === 'function' ? io() : {
   on: () => {},
   emit: () => {}
@@ -117,7 +110,7 @@ function applyGameResponsiveFixes() {
     #game-canvas-container canvas { display:block; width:100% !important; height:100% !important; max-width:100%; touch-action:none; }
     #race-screen #game-canvas-container { z-index: 0; }
     #race-screen #touch-controls-layer, #race-screen #hamburger-menu-wrapper, #race-screen #left-rear-mirror, #race-screen #skill-impact-cam { z-index: 30; }
-    #hud-hp-bar, #hud-hp-val, #hud-health, #hud-health-bar, .health-bar, .hp-bar, .health-meter, .hud-health, [data-hud="health"], [data-hud="hp"] { display:none !important; }
+    #hud-hp-bar, #hud-hp-val, #hud-health, #hud-health-bar, .health-bar, .hp-bar, .health-meter, .hud-health, [data-hud="health"] { display:none !important; }
     #dawn-cynel-info-card { width:calc(100% - 24px); box-sizing:border-box; overflow:hidden; }
     #dawn-cynel-info-card > div:first-child { overflow-wrap:anywhere; word-break:normal; line-height:1.25; }
     #world-chat-drawer, #world-chat-drawer * { box-sizing:border-box; min-width:0; }
@@ -138,11 +131,6 @@ function applyGameResponsiveFixes() {
       #left-rear-mirror { width:120px !important; height:70px !important; }
       #left-rear-mirror #left-rear-mirror-canvas { width:120px !important; height:70px !important; }
       #hamburger-menu-wrapper { right:8px !important; top:8px !important; }
-      #race-screen { overflow:hidden; }
-      #race-screen #touch-controls-layer { position:absolute; left:0; right:0; bottom:max(10px, env(safe-area-inset-bottom)); width:100%; max-width:100%; box-sizing:border-box; }
-      #race-screen #minimap-wrapper, #race-screen #minimap-container { max-width:34vw; }
-      #race-screen #left-rear-mirror, #race-screen #skill-impact-cam { max-width:42vw; }
-      #race-screen button { touch-action:manipulation; }
     }
   `;
   document.head.appendChild(style);
@@ -282,25 +270,25 @@ function createProceduralGroundTexture(baseHex, accentHex) {
 
 function createBillboardBoardTexture(text, bgHex = '#0f172a', accentHex = '#38bdf8') {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
+  canvas.width = 512;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
   ctx.fillStyle = bgHex;
-  ctx.fillRect(0, 0, 1024, 512);
+  ctx.fillRect(0, 0, 512, 256);
 
   ctx.strokeStyle = accentHex;
-  ctx.lineWidth = 20;
-  ctx.strokeRect(20, 20, 984, 472);
+  ctx.lineWidth = 10;
+  ctx.strokeRect(10, 10, 492, 236);
 
   ctx.fillStyle = accentHex;
-  ctx.fillRect(56, 56, 912, 36);
+  ctx.fillRect(28, 28, 456, 18);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '900 60px Arial, sans-serif';
+  ctx.font = '900 30px Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 512, 280);
+  ctx.fillText(text, 256, 140);
 
   const tex = new THREE.CanvasTexture(canvas);
   if ('colorSpace' in tex && THREE.SRGBColorSpace) {
@@ -354,24 +342,24 @@ function createTenTrackBillboards() {
     group.name = `track_billboard_${i + 1}`;
     group.position.set(bx, by, bz);
 
-    const leftPost = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 16, 8), postMat);
-    leftPost.position.set(-8.2, 8, 0);
-    const rightPost = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 16, 8), postMat);
-    rightPost.position.set(8.2, 8, 0);
+    const leftPost = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 10.5, 8), postMat);
+    leftPost.position.set(-4.4, 5.25, 0);
+    const rightPost = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 10.5, 8), postMat);
+    rightPost.position.set(4.4, 5.25, 0);
 
-    const backBoard = new THREE.Mesh(new THREE.BoxGeometry(23.2, 11.6, 0.8), frameMat);
-    backBoard.position.set(0, 15.5, 0);
+    const backBoard = new THREE.Mesh(new THREE.BoxGeometry(12.2, 5.8, 0.5), frameMat);
+    backBoard.position.set(0, 9.8, 0);
 
     const faceMat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
-    const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(22.2, 10.8), faceMat);
-    frontFace.position.set(0, 15.5, 0.43);
+    const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 5.2), faceMat);
+    frontFace.position.set(0, 9.8, 0.28);
 
-    const backFace = new THREE.Mesh(new THREE.PlaneGeometry(22.2, 10.8), faceMat);
+    const backFace = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 5.2), faceMat);
     backFace.rotation.y = Math.PI;
-    backFace.position.set(0, 15.5, -0.43);
+    backFace.position.set(0, 9.8, -0.28);
 
     group.add(leftPost, rightPost, backBoard, frontFace, backFace);
-    group.lookAt(s.point.x, by + 15.5, s.point.z);
+    group.lookAt(s.point.x, by + 6.5, s.point.z);
     scene.add(group);
     billboardMeshes.push(group);
   }
@@ -2587,12 +2575,10 @@ function ensureSideMirrorAndImpactCamUI() {
   }
 }
 
-function openSkillImpactView(labelText, targetObj, waitForHit = true, maxDuration = 4.0) {
+function openSkillImpactView(labelText, targetObj, waitForHit = true, maxDuration = 7.0) {
   impactCamObj = targetObj;
   impactCamWaitingForHit = waitForHit;
-  // Never leave the picture-in-picture camera open indefinitely on maps/skills
-  // where a hit confirmation does not arrive.
-  impactCamMaxTimer = Math.min(Math.max(0.8, maxDuration), 4.0);
+  impactCamMaxTimer = maxDuration;
   const box = document.getElementById('skill-impact-cam');
   const label = document.getElementById('skill-impact-label');
   if (label && labelText) label.textContent = labelText;
@@ -2602,7 +2588,7 @@ function openSkillImpactView(labelText, targetObj, waitForHit = true, maxDuratio
 function notifySkillImpactConfirmed(hitLabel, hitObj) {
   if (hitObj) impactCamObj = hitObj;
   impactCamWaitingForHit = false;
-  impactCamMaxTimer = 0.75;
+  impactCamMaxTimer = 1.6;
   const label = document.getElementById('skill-impact-label');
   if (label && hitLabel) label.textContent = hitLabel;
 }
@@ -2726,23 +2712,7 @@ function updateHpHUD() {
   const hpFill = document.getElementById('hud-hp-bar');
   const hpText = document.getElementById('hud-hp-val');
   [hpFill, hpText, document.getElementById('hud-health'), document.getElementById('hud-health-bar')]
-    .filter(Boolean).forEach(el => {
-      const wrap = el.closest('.stat-bar, .hud-bar, .health-bar, .hp-bar, .health-meter, .hud-stat, .stat-item, .stat-card') || el;
-      wrap.style.display = 'none';
-    });
-  // Also hide the small label/card used by the uploaded game HUD. This affects
-  // presentation only: kartState.hp, damage, destruction and revive remain active.
-  const raceRoot = document.getElementById('race-screen');
-  if (raceRoot && !raceRoot.dataset.hpLabelHidden) {
-    const label = Array.from(raceRoot.querySelectorAll('*')).find(el =>
-      el.children.length <= 2 && /\bKART\s*HP\b/i.test((el.textContent || '').trim())
-    );
-    if (label) {
-      const card = label.closest('.hud-stat, .stat-item, .stat-card, .hud-card, .status-card') || label.parentElement;
-      if (card && card !== raceRoot) card.style.display = 'none';
-    }
-    raceRoot.dataset.hpLabelHidden = '1';
-  }
+    .filter(Boolean).forEach(el => { const wrap = el.closest('.stat-bar, .hud-bar, .health-bar, .hp-bar, .health-meter') || el; wrap.style.display = 'none'; });
   const pct = Math.max(0, Math.min(100, Math.round((kartState.hp / kartState.maxHp) * 100)));
   if (hpFill) hpFill.style.width = `${pct}%`;
   if (hpText) hpText.textContent = `${pct}%`;
@@ -3812,7 +3782,7 @@ function startRaceWorld(room) {
   scene.fog = new THREE.FogExp2(activeTheme.fogColor, expanded ? 0.00085 : 0.001);
 
   const isMobileDevice = window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
-  const dpr = Math.min(window.devicePixelRatio || 1, isMobileDevice ? 0.75 : 1.35);
+  const dpr = Math.min(window.devicePixelRatio || 1, isMobileDevice ? 0.9 : 1.35);
   camera = new THREE.PerspectiveCamera(62, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 1200);
   renderer = new THREE.WebGLRenderer({ antialias: !isMobileDevice, powerPreference: isMobileDevice ? 'low-power' : 'high-performance', alpha: false, stencil: false });
   renderer.setPixelRatio(dpr);
@@ -4021,7 +3991,7 @@ function executeSkillByType(skill, attackerId = myPlayerId, originPos = null, ya
     }
     spawnLocalTrap({ id: 'local_' + Date.now() + '_' + Math.random(), ownerId: attackerId, type: skill, x: trapX, z: trapZ, y: trapY });
     if (attackerId === myPlayerId && lockedTarget) {
-      openSkillImpactView(`${SKILL_META[skill].icon} TRAP -> ${lockedTarget.name}`, lockedTarget.mesh, true, 4.0);
+      openSkillImpactView(`${SKILL_META[skill].icon} TRAP -> ${lockedTarget.name}`, lockedTarget.mesh, true, 7.5);
     }
   } else if (skill === 'missile' || skill === 'plasma') {
     const aimYaw = lockedTarget
@@ -4124,7 +4094,7 @@ function executeSkillByType(skill, attackerId = myPlayerId, originPos = null, ya
     playSoundCue('boost');
     const ball = spawnBouncingBall(attackerId, startPos, roadYaw, lockedTarget);
     if (attackerId === myPlayerId && ball) {
-      openSkillImpactView('⚽ 7-BALL MULTI-BOUNCE', ball, true, 4.0);
+      openSkillImpactView('⚽ 7-BALL MULTI-BOUNCE', ball, true, 6.0);
     }
   }
 }
@@ -4501,7 +4471,7 @@ function renderMirrorAndImpactCameras(dt) {
 
   const impactBox = document.getElementById('skill-impact-cam');
   if (impactCamObj && (impactCamWaitingForHit || impactCamMaxTimer > 0)) {
-    impactCamMaxTimer -= dt;
+    impactCamMaxTimer -= dt * (impactCamWaitingForHit ? 0.35 : 1.0);
 
     if (impactRenderer && impactCamera && scene) {
       const focus = impactCamObj.position;
@@ -4619,8 +4589,7 @@ function animateRace() {
   if (renderer && scene && camera) {
     const mobileRender = window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
     mobileFrameCounter++;
-    // Render the main view every animation frame. Half-rate rendering made mobile motion visibly judder.
-    renderer.render(scene, camera);
+    if (!mobileRender || mobileFrameCounter % 2 === 0) renderer.render(scene, camera);
   }
 
   renderMirrorAndImpactCameras(dt);
@@ -5579,7 +5548,7 @@ window.addEventListener('resize', () => {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   const mobile = window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 0.75 : 1.35));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 0.9 : 1.35));
   renderer.setSize(w, h);
   if (mirrorRenderer) mirrorRenderer.setSize(mobile ? 120 : 152, mobile ? 70 : 88);
   if (impactRenderer) impactRenderer.setSize(mobile ? 120 : 152, mobile ? 70 : 88);
@@ -5587,15 +5556,15 @@ window.addEventListener('resize', () => {
 
 function createBillboardPhotoTexture(imagePath) {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
+  canvas.width = 512;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
   ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, 1024, 512);
+  ctx.fillRect(0, 0, 512, 256);
   ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 16;
-  ctx.strokeRect(16, 16, 992, 480);
+  ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, 496, 240);
 
   const texture = new THREE.CanvasTexture(canvas);
   if ('colorSpace' in texture && THREE.SRGBColorSpace) {
@@ -5605,20 +5574,20 @@ function createBillboardPhotoTexture(imagePath) {
   const img = new Image();
   img.crossOrigin = 'anonymous';
   img.onload = () => {
-    ctx.clearRect(0, 0, 1024, 512);
+    ctx.clearRect(0, 0, 512, 256);
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, 1024, 512);
+    ctx.fillRect(0, 0, 512, 256);
 
-    const scale = Math.min(960 / img.width, 448 / img.height);
+    const scale = Math.min(480 / img.width, 224 / img.height);
     const drawW = img.width * scale;
     const drawH = img.height * scale;
-    const dx = (1024 - drawW) * 0.5;
-    const dy = (512 - drawH) * 0.5;
+    const dx = (512 - drawW) * 0.5;
+    const dy = (256 - drawH) * 0.5;
     ctx.drawImage(img, dx, dy, drawW, drawH);
 
     ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 16;
-    ctx.strokeRect(16, 16, 992, 480);
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, 496, 240);
     texture.needsUpdate = true;
   };
   img.src = imagePath;
@@ -5643,33 +5612,28 @@ function addBillboardToTrack(imagePath, trackPositionT = 0.14) {
   const postMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.75 });
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.65 });
 
-  const leftPost = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 16, 8), postMat);
-  leftPost.position.set(-8.2, 8, 0);
+  const leftPost = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 10, 8), postMat);
+  leftPost.position.set(-4.2, 5, 0);
 
-  const rightPost = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 16, 8), postMat);
-  rightPost.position.set(8.2, 8, 0);
+  const rightPost = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 10, 8), postMat);
+  rightPost.position.set(4.2, 5, 0);
 
-  const backing = new THREE.Mesh(new THREE.BoxGeometry(23.2, 11.2, 0.8), frameMat);
-  backing.position.set(0, 15.5, 0);
+  const backing = new THREE.Mesh(new THREE.BoxGeometry(11.6, 5.6, 0.45), frameMat);
+  backing.position.set(0, 9.5, 0);
 
   const photoTex = createBillboardPhotoTexture(imagePath);
   const photoMat = new THREE.MeshBasicMaterial({ map: photoTex, side: THREE.DoubleSide });
 
-  const frontPhoto = new THREE.Mesh(new THREE.PlaneGeometry(22.0, 10.0), photoMat);
-  frontPhoto.position.set(0, 15.5, 0.42);
+  const frontPhoto = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 5.0), photoMat);
+  frontPhoto.position.set(0, 9.5, 0.25);
 
-  const backPhoto = new THREE.Mesh(new THREE.PlaneGeometry(22.0, 10.0), photoMat);
+  const backPhoto = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 5.0), photoMat);
   backPhoto.rotation.y = Math.PI;
-  backPhoto.position.set(0, 15.5, -0.42);
+  backPhoto.position.set(0, 9.5, -0.25);
 
   boardGroup.add(leftPost, rightPost, backing, frontPhoto, backPhoto);
   // Face the racing line so drivers see the photo board as they approach.
-  boardGroup.lookAt(s.point.x, by + 15.5, s.point.z);
+  boardGroup.lookAt(s.point.x, by + 9.5, s.point.z);
   scene.add(boardGroup);
   return boardGroup;
 }
-You’re out of attachments for now. Upgrade your plan for more, or try again tomorrow after 10:50 AM.
-
-
-
-
